@@ -1694,10 +1694,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   const Real r_excise = coord.rexcise;
   const bool is_radiation_enabled = (pmbp->prad != nullptr);
 
-  // Spherical Grid for user-defined history
+  // Spherical Grid for user-defined history.  The innermost sphere defaults to the horizon,
+  // or with radiation to the first integer radius 1 M outside the excision; problem/hst_r_inner
+  // sets it, so that a fluid run and its radiation twin can share every sphere.
   auto &grids = spherical_grids;
-  const Real rflux =
-    (is_radiation_enabled) ? ceil(r_excise + 1.0) : 1.0 + sqrt(1.0 - SQR(torus.spin));
+  const Real rflux = pin->GetOrAddReal("problem", "hst_r_inner",
+    (is_radiation_enabled) ? ceil(r_excise + 1.0) : 1.0 + sqrt(1.0 - SQR(torus.spin)));
   // Only spheres that fit inside the mesh: outside it the interpolation returns zeros.
   auto &msize = pmy_mesh_->mesh_size;
   const Real rbox = fmin(fmin(fmin(-msize.x1min, msize.x1max), fmin(-msize.x2min, msize.x2max)),
