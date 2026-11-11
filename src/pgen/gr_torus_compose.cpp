@@ -48,9 +48,13 @@
 #include "radiation/radiation.hpp"
 #include "radiation/radiation_nu_hist.hpp"
 #include "dyn_grmhd/dyn_grmhd.hpp"
+#include "eos/primitive-solver/unit_system.hpp"
 #include "utils/tr_table.hpp"
 #if ENABLE_NURATES
 #include "radiation/radiation_nurates.hpp"
+#include "radiation_m1/radiation_m1.hpp"
+#include "radiation_m1/radiation_m1_helpers.hpp"
+#include "radiation_m1/radiation_m1_nurates.hpp"
 #endif
 
 #include <Kokkos_Random.hpp>
@@ -893,6 +897,171 @@ static void SeedTorusNeutrinos(MeshBlockPack *pmbp, const torus_pgen &torus,
     exit(EXIT_FAILURE);
   }
 }
+
+//----------------------------------------------------------------------------------------
+//! \fn void SeedTorusNeutrinosM1Impl
+//! \brief SeedTorusNeutrinosImpl for grey M1: the same torus cells (InTorus, T >= tmin, the
+//! same EOS calls), each species at the comoving-isotropic equilibrium the M1 source term
+//! relaxes to.  J and n are radiationm1::NeutrinoDens at the cell's T and beta-equilibrium
+//! chemical potentials, the heavy-lepton total split evenly over M1 species 2 and 3 as
+//! CalcOpacityNurates splits it.  Isotropic in the fluid frame, the Eulerian moments are
+//! E = (4 W^2 - 1) J/3, F_i = (4/3) J W^2 v_i = (4/3) J W u~_i and N = W n
+//! (dyngr_neutrino_shock.cpp), stored densitized with sqrt(gamma), as u0 holds them.
+
+template <class EOSPolicy, class ErrorPolicy>
+static void SeedTorusNeutrinosM1Impl(MeshBlockPack *pmbp, const torus_pgen &torus,
+                                     const Real tmin) {
+  auto &eos = static_cast<dyngr::DynGRMHDPS<EOSPolicy, ErrorPolicy> *>(pmbp->pdyngr)
+                  ->eos.ps.GetEOSMutable();
+  const Real mb = eos.GetBaryonMass();
+  auto code_units = eos.GetCodeUnitSystem();
+  auto eos_units = eos.GetEOSUnitSystem();
+  auto nurates_units = Primitive::MakeNGS();
+
+  auto *pm1 = pmbp->pradm1;
+  const radiationm1::NuratesParams nu_params = pm1->nurates_params;
+  const Real E_floor = pm1->params.rad_E_floor;
+  const Real N_floor = pm1->params.rad_N_floor;
+  const int nvars = pm1->nvars;
+  const int nspecies = pm1->nspecies;
+  auto u0m1 = pm1->u0;
+  auto w0 = (pmbp->pmhd != nullptr) ? pmbp->pmhd->w0 : pmbp->phydro->w0;
+
+  auto &indcs = pmbp->pmesh->mb_indcs;
+  const int is = indcs.is, js = indcs.js, ks = indcs.ks;
+  const int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
+  const int nkji = nx3*nx2*nx1;
+  const int nji = nx2*nx1;
+  const int nmkji = pmbp->nmb_thispack*nkji;
+  auto &size = pmbp->pmb->mb_size;
+  const bool flat = pmbp->pcoord->coord_data.is_minkowski;
+  const Real spin = pmbp->pcoord->coord_data.bh_spin;
+  const torus_pgen trs = torus;
+
+  // Cells seeded, left empty below tmin, and left empty because the EOS lookup failed
+  Real nseed = 0.0, ncold = 0.0, nfail = 0.0;
+  Kokkos::parallel_reduce("pgen_torus_nu_seed_m1",
+      Kokkos::RangePolicy<>(DevExeSpace(), 0, nmkji),
+  KOKKOS_LAMBDA(const int &idx, Real &l_nseed, Real &l_ncold, Real &l_nfail) {
+    int m = idx/nkji;
+    int k = (idx - m*nkji)/nji;
+    int j = (idx - m*nkji - k*nji)/nx1;
+    int i = (idx - m*nkji - k*nji - j*nx1) + is;
+    k += ks;
+    j += js;
+
+    Real &x1min = size.d_view(m).x1min;
+    Real &x1max = size.d_view(m).x1max;
+    Real &x2min = size.d_view(m).x2min;
+    Real &x2max = size.d_view(m).x2max;
+    Real &x3min = size.d_view(m).x3min;
+    Real &x3max = size.d_view(m).x3max;
+    Real x1v = CellCenterX(i-is, nx1, x1min, x1max);
+    Real x2v = CellCenterX(j-js, nx2, x2min, x2max);
+    Real x3v = CellCenterX(k-ks, nx3, x3min, x3max);
+    if (!InTorus(trs, x1v, x2v, x3v)) return;
+
+    // The matter state, exactly as the multifrequency seed and CalcOpacityNurates read it
+    Real rho = w0(m,IDN,k,j,i);
+    Real nb = rho/mb;
+    Real Ye = w0(m,IYF,k,j,i);
+    Real T = eos.GetTemperatureFromP(nb, w0(m,IPR,k,j,i), &Ye);
+    Real mu_b  = eos.GetBaryonChemicalPotential(nb, T, &Ye);
+    Real mu_q  = eos.GetChargeChemicalPotential(nb, T, &Ye);
+    Real mu_le = eos.GetElectronLeptonChemicalPotential(nb, T, &Ye);
+    Real mu_n = mu_b;
+    Real mu_p = mu_b + mu_q;
+    Real mu_e = mu_le - mu_q;
+    if (!(Kokkos::isfinite(T) && T > 0.0 && Kokkos::isfinite(mu_n) &&
+          Kokkos::isfinite(mu_p) && Kokkos::isfinite(mu_e))) {
+      l_nfail += 1.0;  // leave the cell empty
+      return;
+    }
+    if (T < tmin) {
+      l_ncold += 1.0;  // leave the cell empty
+      return;
+    }
+    Real n_nue, n_anue, n_nux, e_nue, e_anue, e_nux;
+    radiationm1::NeutrinoDens(mu_n, mu_p, mu_e, T, n_nue, n_anue, n_nux, e_nue, e_anue,
+                              e_nux, nu_params, code_units, eos_units, nurates_units);
+    if (!(Kokkos::isfinite(n_nue) && Kokkos::isfinite(n_anue) && Kokkos::isfinite(n_nux) &&
+          Kokkos::isfinite(e_nue) && Kokkos::isfinite(e_anue) && Kokkos::isfinite(e_nux))) {
+      l_nfail += 1.0;  // leave the cell empty
+      return;
+    }
+    const Real nuN[4] = {n_nue, n_anue, 0.5*n_nux, 0.5*n_nux};
+    const Real nuJ[4] = {e_nue, e_anue, 0.5*e_nux, 0.5*e_nux};
+
+    // W and u~_i = gamma_ij u~^j from the normal-frame velocity u~^i = W v^i in w0
+    Real glower[4][4], gupper[4][4];
+    ComputeMetricAndInverse(x1v, x2v, x3v, flat, spin, glower, gupper);
+    const Real uu[3] = {w0(m,IVX,k,j,i), w0(m,IVY,k,j,i), w0(m,IVZ,k,j,i)};
+    Real ul[3];
+    for (int a = 0; a < 3; ++a) {
+      ul[a] = glower[a+1][1]*uu[0] + glower[a+1][2]*uu[1] + glower[a+1][3]*uu[2];
+    }
+    const Real W = sqrt(1.0 + uu[0]*ul[0] + uu[1]*ul[1] + uu[2]*ul[2]);
+    const Real vol = sqrt(adm::SpatialDet(glower[1][1], glower[1][2], glower[1][3],
+                                          glower[2][2], glower[2][3], glower[3][3]));
+    const Real cE = (4.0*W*W - 1.0)/3.0;
+    const Real cF = (4.0/3.0)*W;
+    for (int isp = 0; isp < nspecies; ++isp) {
+      u0m1(m, radiationm1::CombinedIdx(isp, M1_E_IDX, nvars), k, j, i) =
+          fmax(vol*cE*nuJ[isp], E_floor);
+      u0m1(m, radiationm1::CombinedIdx(isp, M1_FX_IDX, nvars), k, j, i) =
+          vol*cF*nuJ[isp]*ul[0];
+      u0m1(m, radiationm1::CombinedIdx(isp, M1_FY_IDX, nvars), k, j, i) =
+          vol*cF*nuJ[isp]*ul[1];
+      u0m1(m, radiationm1::CombinedIdx(isp, M1_FZ_IDX, nvars), k, j, i) =
+          vol*cF*nuJ[isp]*ul[2];
+      u0m1(m, radiationm1::CombinedIdx(isp, M1_N_IDX, nvars), k, j, i) =
+          fmax(vol*W*nuN[isp], N_floor);
+    }
+    l_nseed += 1.0;
+  }, Kokkos::Sum<Real>(nseed), Kokkos::Sum<Real>(ncold), Kokkos::Sum<Real>(nfail));
+
+#if MPI_PARALLEL_ENABLED
+  Real sums[3] = {nseed, ncold, nfail};
+  MPI_Allreduce(MPI_IN_PLACE, sums, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  nseed = sums[0];
+  ncold = sums[1];
+  nfail = sums[2];
+#endif
+  // The Eddington factor of the seeded state: isotropic in the fluid frame (xi = 0), so
+  // chi = 1/3 for every closure.  The first closure call recomputes chi from scratch; this is
+  // for what reads it before that (the t = 0 history and outputs).  In cells left empty
+  // E = F = 0 and chi does not enter.
+  Kokkos::deep_copy(pm1->chi, 1.0/3.0);
+
+  if (global_variable::my_rank == 0) {
+    std::cout << "Neutrino seed (grey M1): equilibrium in " << static_cast<long>(nseed)
+              << " torus cells; empty: " << static_cast<long>(ncold) << " below T = "
+              << tmin << " MeV, " << static_cast<long>(nfail) << " EOS lookup failures"
+              << std::endl;
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void SeedTorusNeutrinosM1
+//! \brief Dispatch SeedTorusNeutrinosM1Impl on the CompOSE EOS the run evolves with.
+
+static void SeedTorusNeutrinosM1(MeshBlockPack *pmbp, const torus_pgen &torus,
+                                 const Real tmin) {
+  using NQTPolicy = Primitive::EOSCompOSE<Primitive::NQTLogs>;
+  using LogPolicy = Primitive::EOSCompOSE<Primitive::NormalLogs>;
+  if (dynamic_cast<dyngr::DynGRMHDPS<NQTPolicy, Primitive::ResetFloor> *>(pmbp->pdyngr)
+      != nullptr) {
+    SeedTorusNeutrinosM1Impl<NQTPolicy, Primitive::ResetFloor>(pmbp, torus, tmin);
+  } else if (dynamic_cast<dyngr::DynGRMHDPS<LogPolicy, Primitive::ResetFloor> *>(
+                 pmbp->pdyngr) != nullptr) {
+    SeedTorusNeutrinosM1Impl<LogPolicy, Primitive::ResetFloor>(pmbp, torus, tmin);
+  } else {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "The torus neutrino seed needs DynGRMHD with a CompOSE EOS and "
+              << "reset_floor errors" << std::endl;
+    exit(EXIT_FAILURE);
+  }
+}
 #endif  // ENABLE_NURATES
 
 template<class TorusEOS>
@@ -1183,13 +1352,18 @@ void SetupTorus(ParameterInput* pin, Mesh* pmy_mesh_, torus_pgen& torus) {
 
   // Neutrinos: a comoving-isotropic Fermi-Dirac seed in the torus cells with
   // T >= problem/nu_seed_tmin (MeV), in equilibrium with the matter just set; the rest
-  // stays empty.  problem/nu_seed = false starts the whole domain empty instead.
+  // stays empty.  problem/nu_seed = false starts the whole domain empty instead.  The
+  // same for grey M1 (SeedTorusNeutrinosM1), in the same cells.
 #if ENABLE_NURATES
   if constexpr (use_ye) {
     if (is_radiation_enabled && !photon_rad_ &&
         pin->GetOrAddBoolean("problem", "nu_seed", true)) {
       SeedTorusNeutrinos(pmbp, torus,
                          pin->GetOrAddReal("problem", "nu_seed_tmin", 1.0));
+    }
+    if (pmbp->pradm1 != nullptr && pin->GetOrAddBoolean("problem", "nu_seed", true)) {
+      SeedTorusNeutrinosM1(pmbp, torus,
+                           pin->GetOrAddReal("problem", "nu_seed_tmin", 1.0));
     }
   }
 #endif
@@ -1695,11 +1869,13 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   const bool is_radiation_enabled = (pmbp->prad != nullptr);
 
   // Spherical Grid for user-defined history.  The innermost sphere defaults to the horizon,
-  // or with radiation to the first integer radius 1 M outside the excision; problem/hst_r_inner
-  // sets it, so that a fluid run and its radiation twin can share every sphere.
+  // or with radiation (multifrequency or grey M1) to the first integer radius 1 M outside the
+  // excision; problem/hst_r_inner sets it, so that a fluid run and its radiation twin can
+  // share every sphere.
   auto &grids = spherical_grids;
+  const bool any_radiation = is_radiation_enabled || (pmbp->pradm1 != nullptr);
   const Real rflux = pin->GetOrAddReal("problem", "hst_r_inner",
-    (is_radiation_enabled) ? ceil(r_excise + 1.0) : 1.0 + sqrt(1.0 - SQR(torus.spin)));
+    (any_radiation) ? ceil(r_excise + 1.0) : 1.0 + sqrt(1.0 - SQR(torus.spin)));
   // Only spheres that fit inside the mesh: outside it the interpolation returns zeros.
   auto &msize = pmy_mesh_->mesh_size;
   const Real rbox = fmin(fmin(fmin(-msize.x1min, msize.x1max), fmin(-msize.x2min, msize.x2max)),
@@ -3105,9 +3281,12 @@ void TorusFluxes(HistoryData *pdata, Mesh *pm) {
   // extract grids, number of radii, number of fluxes, and history appending index
   auto &grids = pm->pgen->spherical_grids;
   int nradii = grids.size();
-  // neutrino luminosities only with the multifrequency nurates radiation
-  const bool nu_hist = radiation::NuHistEnabled(pmbp);
-  const int nsp_nu = (nu_hist) ? pmbp->prad->nspecies : 0;
+  // neutrino luminosities with the multifrequency nurates radiation, or with grey M1 and
+  // nurates (its four species folded into the same three columns: nue, anue, nux)
+  const bool nu_hist_mf = radiation::NuHistEnabled(pmbp);
+  const bool nu_hist_m1 = !nu_hist_mf && radiation::M1NuHistEnabled(pmbp);
+  const bool nu_hist = nu_hist_mf || nu_hist_m1;
+  const int nsp_nu = (nu_hist_mf) ? pmbp->prad->nspecies : ((nu_hist_m1) ? 3 : 0);
   const int inu = (is_mhd) ? 5 : 3;   // first neutrino column of a sphere
   const int iunb = inu + 2*nsp_nu;    // first unbound-outflow column of a sphere
   const int nflux = iunb + 2;
@@ -3119,10 +3298,10 @@ void TorusFluxes(HistoryData *pdata, Mesh *pm) {
   //  (4) magnetic flux (iff MHD)
   //  (5) Poynting flux (iff MHD)
   //  (6) neutrino energy luminosity at infinity per species, L = -oint R^r_t sqrt(-g)
-  //      dOmega (code units, c^5/G; iff multifrequency nurates)
+  //      dOmega (code units, c^5/G; iff multifrequency or grey M1 nurates)
   //  (7) neutrino number luminosity per species, Ndot = oint N^r sqrt(-g) dOmega, in code
   //      luminosity per MeV: Ndot[1/s] = value*(c^5/G [erg/s])/(1 MeV [erg])
-  //      (iff multifrequency nurates; see radiation/radiation_nu_hist.cpp)
+  //      (iff multifrequency or grey M1 nurates; see radiation/radiation_nu_hist.cpp)
   //  (8) outward rest-mass flux of unbound matter, Bernoulli criterion -h u_t > 1
   //  (9) the same, geodesic criterion -u_t > 1
   // and once, at the end, the total rest mass M_rest = int D d^3x over the mesh.
@@ -3161,8 +3340,16 @@ void TorusFluxes(HistoryData *pdata, Mesh *pm) {
 
   // neutrino radial-flux moments, once for all spheres
   DvceArray5D<Real> nu_mom;
-  if (nu_hist) {
+  if (nu_hist_mf) {
     radiation::NuFluxMoments(pmbp, nu_mom);
+  } else if (nu_hist_m1) {
+    // M1 number densities are in EOS units, the multifrequency N^i in code energy density
+    // per MeV: n[nurates units, 1/nm^3] over the code energy-density unit [MeV/nm^3]
+    auto nurates_units = Primitive::MakeNGS();
+    const Real n_to_hist =
+        pmbp->pdyngr->GetEOSUnitSystem().NumberDensityConversion(nurates_units) /
+        pmbp->pdyngr->GetCodeUnitSystem().EnergyDensityConversion(nurates_units);
+    radiation::M1NuFluxMoments(pmbp, nu_mom, n_to_hist);
   }
 
   // go through angles at each radii:

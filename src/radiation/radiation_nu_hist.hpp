@@ -13,7 +13,8 @@
 //!     (6 numbers: R^i_t and N^i, i = x, y, z, Cartesian coordinate components);
 //!  2. NuSphereLuminosities interpolates them to a SphericalGrid and contracts them with
 //!     dr/dx^i, sqrt(-g) and the solid angle, as TorusFluxes does for the mass flux.
-//! Multifrequency neutrino radiation with bns_nurates only (NuHistEnabled).
+//! Multifrequency neutrino radiation with bns_nurates (NuHistEnabled), or grey M1 with
+//! bns_nurates (M1NuHistEnabled), whose M1NuFluxMoments fills the same moments.
 
 #include <string>
 
@@ -38,6 +39,15 @@ std::string NuHistSpeciesTag(int isp, int nspecies);
 //   c = 3..5  N^i, summed over groups of (energy-current part)/eps_g[MeV]
 // mom is (re)allocated here if its shape does not match.
 void NuFluxMoments(MeshBlockPack *pmbp, DvceArray5D<Real> &mom);
+
+// true if the radiation is grey M1 with bns_nurates (four species) and no <radiation>
+bool M1NuHistEnabled(MeshBlockPack *pmbp);
+
+// The same moments from the grey M1 state, in three slots like nspecies = 3: nue, anue,
+// and nux + anux (M1 species 2 and 3 summed), so the history has the same columns as a
+// multifrequency run.  M1 number densities are in EOS units; n_to_hist converts them to
+// the multifrequency N^i units (code energy density per MeV).
+void M1NuFluxMoments(MeshBlockPack *pmbp, DvceArray5D<Real> &mom, Real n_to_hist);
 
 // Per-species luminosities through the (Kerr-Schild) sphere of grid, from mom:
 //   lum[isp]  = - oint R^r_t sqrt(-g) dtheta dphi    (energy at infinity, code units)

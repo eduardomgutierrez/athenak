@@ -64,11 +64,14 @@ Coordinates::Coordinates(ParameterInput *pin, MeshBlockPack *ppack) :
         coord_data.pexcise = pin->GetReal("coord", "pexcise");
       }
 
-      coord_data.flux_excise_r = (pin->DoesBlockExist("radiation")) ?
+      // With radiation, multifrequency or grey M1, the excision is the horizon
+      const bool rad_block = pin->DoesBlockExist("radiation") ||
+                             pin->DoesBlockExist("radiation_m1");
+      coord_data.flux_excise_r = (rad_block) ?
         1.0+sqrt(1.0-SQR(coord_data.bh_spin)) :
         pin->GetOrAddReal("coord","flux_excise_r",1.0);
       coord_data.rexcise =
-        (pin->DoesBlockExist("radiation")) ? 1.0+sqrt(1.0-SQR(coord_data.bh_spin)) : 1.0;
+        (rad_block) ? 1.0+sqrt(1.0-SQR(coord_data.bh_spin)) : 1.0;
 
       // Flux excision drops to first order inside the mask.  That is applied to the
       // hydro fluxes and, by default, to the face EMFs as well.  Setting this false
