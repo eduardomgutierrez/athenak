@@ -299,10 +299,31 @@ void NuratesOccupancy(const NuratesGroupOccupancy &spec,
   }
 }
 
+//----------------------------------------------------------------------------------------
+//! \struct NuratesNodeCache
+//! \brief Per-cell quantities at the 2 nx pair/brem quadrature nodes w' = 2.182 T xi_n.
+//!
+//! The pair/brem integral of every spectral evaluation uses the same nodes, whatever
+//! the neutrino energy, so the partner occupancy, the node Fermi integrals of the cached
+//! pair kernel (bns_nurates 8cbdce9) and the EOS part of HR98 (f9ded3f) are computed
+//! once per cell instead of once per (bin, energy, node). Node n < nx is t x_n, node
+//! n >= nx is t / x_{n - nx}, as in RadiationIntegrateSpectral1D.
+struct NuratesNodeCache {
+  bns_nurates::BS_REAL t;                                   // 2.182 T [MeV]
+  bns_nurates::BS_REAL g[2*BS_N_MAX][total_num_species];    // partner occupancy
+  bns_nurates::PairNodeFDI fdi[2*BS_N_MAX];                 // pair FDIs at eta -/+ w'/T
+  bns_nurates::BS_REAL fdi_p3_e, fdi_p4_e;                  // F_3(eta), F_4(eta)
+  bool brem_ok;
+  bns_nurates::BremHR98EOSTerms brem;                       // HR98 EOS-only terms
+};
+
 KOKKOS_INLINE_FUNCTION
 bns_nurates::MyQuadratureIntegrand RadiationSpectralIntegrand(
     const bns_nurates::BS_REAL nu_bar, const NuratesGroupOccupancy &spec,
-    bns_nurates::GreyOpacityParams &grey_op_params) {
+    bns_nurates::GreyOpacityParams &grey_op_params,
+    const bns_nurates::MyKernelOutput *pair_pre = nullptr,
+    const bns_nurates::BremHR98EOSTerms *brem_pre = nullptr,
+    const bns_nurates::BS_REAL *g_pre = nullptr) {
   constexpr bns_nurates::BS_REAL zero = 0.0;
   constexpr bns_nurates::BS_REAL one  = 1.0;
 
@@ -313,11 +334,17 @@ bns_nurates::MyQuadratureIntegrand RadiationSpectralIntegrand(
   bns_nurates::BS_REAL block_factor[total_num_species];
   bns_nurates::BS_REAL g_nu_bar[total_num_species];
 
-  NuratesOccupancy(spec, grey_op_params.distr_pars, grey_op_params.eos_pars,
-                   nu_bar, g_nu_bar);
+  if (g_pre != nullptr) {
+    for (int idx = 0; idx < total_num_species; ++idx) g_nu_bar[idx] = g_pre[idx];
+  } else {
+    NuratesOccupancy(spec, grey_op_params.distr_pars, grey_op_params.eos_pars,
+                     nu_bar, g_nu_bar);
+  }
 
   bns_nurates::MyKernelOutput pair_kernels_m1 = {0};
-  if (opacity_flags.use_pair) {
+  if (opacity_flags.use_pair && pair_pre != nullptr) {
+    pair_kernels_m1 = *pair_pre;
+  } else if (opacity_flags.use_pair) {
     grey_op_params.kernel_pars.pair_kernel_params.omega_prime = nu_bar;
     grey_op_params.kernel_pars.pair_kernel_params.cos_theta = one;
     grey_op_params.kernel_pars.pair_kernel_params.filter    = zero;
@@ -339,7 +366,9 @@ bns_nurates::MyQuadratureIntegrand RadiationSpectralIntegrand(
       grey_op_params.kernel_pars.brem_kernel_params.l = 0;
       grey_op_params.kernel_pars.brem_kernel_params.use_NN_medium_corr =
           grey_op_params.opacity_pars.use_NN_medium_corr;
-      brem_kernels_m1 =
+      brem_kernels_m1 = (brem_pre != nullptr) ?
+          BremKernelsLegCoeffFromEOS(&grey_op_params.kernel_pars.brem_kernel_params,
+                                     brem_pre) :
           BremKernelsLegCoeff(&grey_op_params.kernel_pars.brem_kernel_params,
                               &my_eos_params);
     } else if (opacity_pars.brem_implementation == bns_nurates::BREM_GP19) {
@@ -416,7 +445,8 @@ bns_nurates::MyQuadratureIntegrand RadiationIntegrateSpectral1D(
     bns_nurates::MyQuadrature* quad,
     bns_nurates::GreyOpacityParams &grey_op_params,
     const NuratesGroupOccupancy &spec,
-    const bns_nurates::BS_REAL t) {
+    const bns_nurates::BS_REAL t,
+    const NuratesNodeCache *nc = nullptr) {
   constexpr int num_integrands = 8;
   bns_nurates::MyQuadratureIntegrand result = {0};
 
@@ -427,13 +457,33 @@ bns_nurates::MyQuadratureIntegrand RadiationIntegrateSpectral1D(
   bns_nurates::BS_REAL f1_sum[num_integrands] = {0.0};
   bns_nurates::BS_REAL f2_sum[num_integrands] = {0.0};
 
+  // Node i is t x_i and node nx + i is t / x_i, as in NuratesSpectralCellState.
+  const bool cached = (nc != nullptr) && (nc->t == t);
+  const bool cpair = cached && grey_op_params.opacity_flags.use_pair;
+  const bns_nurates::BS_REAL nu = grey_op_params.kernel_pars.pair_kernel_params.omega;
+  const bns_nurates::BS_REAL T = grey_op_params.eos_pars.temp;
+  const bns_nurates::BS_REAL eta = grey_op_params.eos_pars.mu_e / T;
+  bns_nurates::PairNodeFDI fdi_nu;
+  if (cpair) bns_nurates::PairNodeFDIFill(eta, nu / T, &fdi_nu);
+  const bns_nurates::BremHR98EOSTerms *bp =
+      (cached && nc->brem_ok) ? &nc->brem : nullptr;
+
   for (int i = 0; i < quad->nx; ++i) {
     const bns_nurates::BS_REAL x = quad->points[i];
     const bns_nurates::BS_REAL w = quad->w[i];
+    bns_nurates::MyKernelOutput pk1 = {0}, pk2 = {0}, pk_inv;
+    if (cpair) {
+      bns_nurates::PairKernelsCached(nu, t * x, T, eta, nc->fdi_p3_e, nc->fdi_p4_e,
+                                     &fdi_nu, &nc->fdi[i], &pk1, &pk_inv);
+      bns_nurates::PairKernelsCached(nu, t / x, T, eta, nc->fdi_p3_e, nc->fdi_p4_e,
+                                     &fdi_nu, &nc->fdi[quad->nx + i], &pk2, &pk_inv);
+    }
     const bns_nurates::MyQuadratureIntegrand f1_vals =
-        RadiationSpectralIntegrand(t * x, spec, grey_op_params);
+        RadiationSpectralIntegrand(t * x, spec, grey_op_params, cpair ? &pk1 : nullptr,
+                                   bp, cached ? nc->g[i] : nullptr);
     const bns_nurates::MyQuadratureIntegrand f2_vals =
-        RadiationSpectralIntegrand(t / x, spec, grey_op_params);
+        RadiationSpectralIntegrand(t / x, spec, grey_op_params, cpair ? &pk2 : nullptr,
+                                   bp, cached ? nc->g[quad->nx + i] : nullptr);
 
     for (int k = 0; k < num_integrands; ++k) {
       f1_sum[k] += w * f1_vals.integrand[k];
@@ -467,7 +517,8 @@ bns_nurates::SpectralOpacities RadiationComputeSpectralOpacities(
     const bns_nurates::BS_REAL nu, bns_nurates::MyQuadrature* quad_1d,
     const NuratesGroupOccupancy &spec,
     bns_nurates::GreyOpacityParams* grey_op_params,
-    bns_nurates::BS_REAL *kappa_pb_stim = nullptr) {
+    bns_nurates::BS_REAL *kappa_pb_stim = nullptr,
+    const NuratesNodeCache *node_cache = nullptr) {
   constexpr bns_nurates::BS_REAL zero    = 0.0;
   constexpr bns_nurates::BS_REAL four_pi = 4.0 * bns_nurates::kBS_Pi;
   constexpr bns_nurates::BS_REAL c_light = bns_nurates::kBS_Clight;
@@ -486,7 +537,7 @@ bns_nurates::SpectralOpacities RadiationComputeSpectralOpacities(
   bns_nurates::MyQuadratureIntegrand integrals_pair_1d = {0};
   if (grey_op_params->opacity_flags.use_pair || grey_op_params->opacity_flags.use_brem) {
     integrals_pair_1d =
-        RadiationIntegrateSpectral1D(quad_1d, local_grey_params, spec, s_pair);
+        RadiationIntegrateSpectral1D(quad_1d, local_grey_params, spec, s_pair, node_cache);
   }
   if (kappa_pb_stim != nullptr) {
     for (int k = 0; k < total_num_species; ++k) {
@@ -571,11 +622,12 @@ bns_nurates::SpectralOpacities RadiationComputeSpectralOpacitiesStimulatedAbs(
     const bns_nurates::BS_REAL nu, bns_nurates::MyQuadrature* quad_1d,
     const NuratesGroupOccupancy &spec,
     bns_nurates::GreyOpacityParams* grey_op_params,
-    bns_nurates::BS_REAL *kappa_pb_stim = nullptr) {
+    bns_nurates::BS_REAL *kappa_pb_stim = nullptr,
+    const NuratesNodeCache *node_cache = nullptr) {
   constexpr bns_nurates::BS_REAL c_light = bns_nurates::kBS_Clight;
   bns_nurates::SpectralOpacities op =
       RadiationComputeSpectralOpacities(nu, quad_1d, spec, grey_op_params,
-                                        kappa_pb_stim);
+                                        kappa_pb_stim, node_cache);
 
   for (int idx = 0; idx < total_num_species; ++idx) {
     op.kappa[idx] += op.j[idx] / c_light;
@@ -915,6 +967,7 @@ struct NuratesCellState {
   Real unit_num_dens;
   Real unit_ene_dens;
   bool active;
+  NuratesNodeCache nodes;
 };
 
 //----------------------------------------------------------------------------------------
@@ -991,6 +1044,28 @@ NuratesCellState NuratesSpectralCellState(
   // The one case with no evolved spectrum to take the partner occupancy from.
   if (spec.f == nullptr) {
     grey_op_params.distr_pars = NuEquilibriumParams(&grey_op_params.eos_pars);
+  }
+
+  // Everything at the pair/brem nodes that does not depend on the neutrino energy.
+  NuratesNodeCache &nc = cell.nodes;
+  const bns_nurates::MyQuadrature &q = nurates_params.quadrature;
+  nc.t = 0.5 * 4.364 * temp;  // s_pair of RadiationComputeSpectralOpacities
+  const bns_nurates::BS_REAL eta = mu_e / temp;
+  const bool use_pair = grey_op_params.opacity_flags.use_pair;
+  nc.fdi_p3_e = use_pair ? bns_nurates::FDI_p3(eta) : 0.0;
+  nc.fdi_p4_e = use_pair ? bns_nurates::FDI_p4(eta) : 0.0;
+  for (int n = 0; n < 2*q.nx; ++n) {
+    const int i = (n < q.nx) ? n : n - q.nx;
+    const bns_nurates::BS_REAL nub = (n < q.nx) ? nc.t * q.points[i] : nc.t / q.points[i];
+    NuratesOccupancy(cell.spec, grey_op_params.distr_pars, grey_op_params.eos_pars, nub,
+                     nc.g[n]);
+    if (use_pair) bns_nurates::PairNodeFDIFill(eta, nub / temp, &nc.fdi[n]);
+  }
+  nc.brem_ok = grey_op_params.opacity_flags.use_brem &&
+               grey_op_params.opacity_pars.brem_implementation == bns_nurates::BREM_HR98;
+  if (nc.brem_ok) {
+    nc.brem = bns_nurates::BremHR98PrecomputeEOS(
+        &grey_op_params.eos_pars, grey_op_params.opacity_pars.use_NN_medium_corr);
   }
   return cell;
 }
@@ -1077,7 +1152,8 @@ void bns_nurates_spectral_bin(NuratesCellState &cell,
   bns_nurates::BS_REAL kpb_mid[total_num_species] = {0};
   bns_nurates::SpectralOpacities op_mid =
       RadiationComputeSpectralOpacitiesStimulatedAbs(e_mid, &quad, cell.spec,
-                                                     &grey_op_params, kpb_mid);
+                                                     &grey_op_params, kpb_mid,
+                                                     &cell.nodes);
 
   // Only an f_eq above this gives a D worth keeping; below it the blackbody the caller
   // multiplies D by is negligible anyway.
@@ -1111,7 +1187,8 @@ void bns_nurates_spectral_bin(NuratesCellState &cell,
         const Real e = e_lo + de*x;
         bns_nurates::SpectralOpacities op =
             RadiationComputeSpectralOpacitiesStimulatedAbs(e, &quad, cell.spec,
-                                                           &grey_op_params);
+                                                           &grey_op_params, nullptr,
+                                                           &cell.nodes);
         for (int idx = 0; idx < 4; ++idx) {
           eta_0[idx] += w * de * bns_nurates::kBS_FourPi_hc3 * SQR(e) * op.j[idx];
           eta_1[idx] += w * de * bns_nurates::kBS_FourPi_hc3 * SQR(e) * e * op.j[idx];
