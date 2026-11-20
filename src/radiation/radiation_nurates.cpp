@@ -420,6 +420,11 @@ TaskStatus Radiation::CalcOpacityNurates_(Driver *pdrive, int stage) {
   auto &tt = tet_c;
   auto &tc = tetcov_c;
   auto &norm_to_tet_ = norm_to_tet;
+  // geometry = adm: i0 is sqrt(gamma) I and the metric is the cached ADM one
+  const bool adm_ = use_adm_geometry;
+  auto &sqg_ = sqrt_detg_c;
+  auto &adm_alpha_c_ = adm_alpha_c;
+  auto &adm_g_dd_c_ = adm_g_dd_c;
   auto &solid_angles_ = prgeo->solid_angles;
 
   par_for("radiation_calc_opacity_nurates", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
@@ -491,7 +496,16 @@ TaskStatus Radiation::CalcOpacityNurates_(Driver *pdrive, int stage) {
       Real &x3max = size.d_view(m).x3max;
       Real x3v = CellCenterX(k-ks, indcs.nx3, x3min, x3max);
       Real glower[4][4], gupper[4][4];
-      ComputeMetricAndInverse(x1v, x2v, x3v, flat, spin, glower, gupper);
+      if (adm_) {
+        for (int a=0; a<3; ++a) {
+          for (int b=0; b<3; ++b) {
+            glower[a+1][b+1] = adm_g_dd_c_(m,a,b,k,j,i);
+          }
+        }
+        gupper[0][0] = -1.0/SQR(adm_alpha_c_(m,k,j,i));
+      } else {
+        ComputeMetricAndInverse(x1v, x2v, x3v, flat, spin, glower, gupper);
+      }
       Real wvx = w0_arr(m, IVX, k, j, i);
       Real wvy = w0_arr(m, IVY, k, j, i);
       Real wvz = w0_arr(m, IVZ, k, j, i);
@@ -562,7 +576,8 @@ TaskStatus Radiation::CalcOpacityNurates_(Driver *pdrive, int stage) {
               Real n0_cm = n0_cm_iang(iang);
               Real omega_cm = solid_angles_.d_view(iang)/SQR(n0_cm);
               Real intensity_cm =
-                  4.0*M_PI*(i0_(m,n,k,j,i)/(n0*n_0_iang(iang)))*SQR(SQR(n0_cm));
+                  4.0*M_PI*(i0_(m,n,k,j,i)/(adm_ ? sqg_(m,k,j,i) : n0*n_0_iang(iang)))*
+                  SQR(SQR(n0_cm));
               nudens_1[isp] += intensity_cm*omega_cm;
               nudens_0[isp] += intensity_cm*omega_cm/fmax(n0_cm*e_mid, 1.0e-100);
             }
@@ -586,7 +601,8 @@ TaskStatus Radiation::CalcOpacityNurates_(Driver *pdrive, int stage) {
           for (int iang = 0; iang <= nang1; ++iang) {
             Real n0_cm = n0_cm_iang(iang);
             Real dlt = dlt_iang(iang);
-            Real sfac = 4.0*M_PI*SQR(SQR(n0_cm))/(n0*n_0_iang(iang));
+            Real sfac = 4.0*M_PI*SQR(SQR(n0_cm))/(adm_ ? sqg_(m,k,j,i) :
+                                                   n0*n_0_iang(iang));
             for (int ifr = 0; ifr < nfreq_; ++ifr) {
               espec(ifr) = sfac*i0_(m, sp_off + ifr*nang_ + iang, k, j, i);
             }
@@ -660,7 +676,8 @@ TaskStatus Radiation::CalcOpacityNurates_(Driver *pdrive, int stage) {
                           u_tet[2]*nh_c_.d_view(iang,2) -
                           u_tet[3]*nh_c_.d_view(iang,3));
             Real omega_cm = solid_angles_.d_view(iang)/SQR(n0_cm);
-            Real intensity_cm = 4.0*M_PI*(i0_(m,n,k,j,i)/(n0*n_0))*SQR(SQR(n0_cm));
+            Real intensity_cm = 4.0*M_PI*(i0_(m,n,k,j,i)/(adm_ ? sqg_(m,k,j,i) : n0*n_0))*
+                                SQR(SQR(n0_cm));
             nudens_1[isp] += intensity_cm*omega_cm;
           }
           nudens_1[isp] /= wght_sum;

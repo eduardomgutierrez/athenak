@@ -420,6 +420,13 @@ TaskStatus Radiation::MultiFreqRadFluidCouplingNurates(Driver *pdriver, int stag
   auto &norm_to_tet_ = norm_to_tet;
   auto &solid_angles_ = prgeo->solid_angles;
   auto &nu_tet = freq_grid;
+  // geometry = adm: i0 is sqrt(gamma) I on the Eulerian tetrad (n^0 = 1/alpha), and the
+  // Valencia increments are the densitised moment changes themselves
+  const bool adm_ = use_adm_geometry;
+  auto &sqg_ = sqrt_detg_c;
+  auto &adm_alpha_c_ = adm_alpha_c;
+  auto &adm_beta_u_c_ = adm_beta_u_c;
+  auto &adm_g_dd_c_ = adm_g_dd_c;
 
   // Primitives are read, not refreshed; see the grey path above.
   DvceArray5D<Real> u0_, w0_;
@@ -496,12 +503,24 @@ TaskStatus Radiation::MultiFreqRadFluidCouplingNurates(Driver *pdriver, int stag
     Real x3v = CellCenterX(k-ks, indcs.nx3, x3min, x3max);
 
     Real glower[4][4], gupper[4][4];
-    ComputeMetricAndInverse(x1v, x2v, x3v, flat, spin, glower, gupper);
-    Real alpha = sqrt(-1.0/gupper[0][0]);
+    Real alpha;
     Real beta_u[3];
-    beta_u[0] = SQR(alpha)*gupper[0][1];
-    beta_u[1] = SQR(alpha)*gupper[0][2];
-    beta_u[2] = SQR(alpha)*gupper[0][3];
+    if (adm_) {
+      alpha = adm_alpha_c_(m,k,j,i);
+      for (int a=0; a<3; ++a) {
+        beta_u[a] = adm_beta_u_c_(m,a,k,j,i);
+        for (int b=0; b<3; ++b) {
+          glower[a+1][b+1] = adm_g_dd_c_(m,a,b,k,j,i);
+        }
+      }
+    } else {
+      ComputeMetricAndInverse(x1v, x2v, x3v, flat, spin, glower, gupper);
+      alpha = sqrt(-1.0/gupper[0][0]);
+      beta_u[0] = SQR(alpha)*gupper[0][1];
+      beta_u[1] = SQR(alpha)*gupper[0][2];
+      beta_u[2] = SQR(alpha)*gupper[0][3];
+    }
+    const Real sqrtg = adm_ ? sqg_(m,k,j,i) : 1.0;
 
     Real &wvx = w0_(m,IVX,k,j,i);
     Real &wvy = w0_(m,IVY,k,j,i);
@@ -572,7 +591,7 @@ TaskStatus Radiation::MultiFreqRadFluidCouplingNurates(Driver *pdriver, int stag
         Real n_0 = n_0_iang(iang);
         Real n0_cm = n0_cm_iang(iang);
         Real dlt = dlt_iang(iang);
-        Real sfac = 4.0*M_PI*SQR(SQR(n0_cm))/(n0*n_0);
+        Real sfac = 4.0*M_PI*SQR(SQR(n0_cm))/(adm_ ? sqrtg : n0*n_0);
         for (int ifr=0; ifr<nfrq_; ++ifr) {
           espec(ifr) = sfac*i0_(m, isp*nfrq_*nang_ + ifr*nang_ + iang, k, j, i);
         }
@@ -652,17 +671,40 @@ TaskStatus Radiation::MultiFreqRadFluidCouplingNurates(Driver *pdriver, int stag
                    tc(m,2,3,k,j,i)*nh_c_.d_view(iang,2) +
                    tc(m,3,3,k,j,i)*nh_c_.d_view(iang,3);
         Real domega = solid_angles_.d_view(iang);
-        Real sfac = 4.0*M_PI*SQR(SQR(n0_cm))/(n0*n_0);
+        Real sfac = 4.0*M_PI*SQR(SQR(n0_cm))/(adm_ ? sqrtg : n0*n_0);
         RemapRay ray3 = RemapMakeRay(dlt);
-        bool excise_ray = excise && (rad_mask_(m,k,j,i) || fabs(n_0) < n_0_floor_);
+        bool excise_ray = excise &&
+                          (rad_mask_(m,k,j,i) || (!adm_ && fabs(n_0) < n_0_floor_));
+        // adm: per-unit-i0 momentum weights gamma_ij s^j (cks divides n_i by n_0)
+        Real wmom[3] = {0.0, 0.0, 0.0};
+        if (adm_) {
+          Real sv[3] = {0.0, 0.0, 0.0};
+          for (int a=0; a<3; ++a) {
+            for (int d=0; d<3; ++d) {
+              sv[d] += tt(m,a+1,d+1,k,j,i)*nh_c_.d_view(iang,a+1);
+            }
+          }
+          for (int a=0; a<3; ++a) {
+            wmom[a] = 0.0;
+            for (int b=0; b<3; ++b) {
+              wmom[a] += glower[a+1][b+1]*sv[b];
+            }
+          }
+        }
 
         for (int ifr=0; ifr<nfrq_; ++ifr) {
           int nn = isp*nfrq_*nang_ + ifr*nang_ + iang;
           Real i0_old = i0_(m,nn,k,j,i);
           m_old[0] += i0_old*domega;
-          m_old[1] += n_1*i0_old/n_0*domega;
-          m_old[2] += n_2*i0_old/n_0*domega;
-          m_old[3] += n_3*i0_old/n_0*domega;
+          if (adm_) {
+            m_old[1] += wmom[0]*i0_old*domega;
+            m_old[2] += wmom[1]*i0_old*domega;
+            m_old[3] += wmom[2]*i0_old*domega;
+          } else {
+            m_old[1] += n_1*i0_old/n_0*domega;
+            m_old[2] += n_2*i0_old/n_0*domega;
+            m_old[3] += n_3*i0_old/n_0*domega;
+          }
 
           // This ray's bin ifr covers comoving n0_cm*[e_lo, e_hi]; on a log grid that is
           // the fixed grid's position ifr + dlt.  The update reads the total extinction
@@ -702,13 +744,20 @@ TaskStatus Radiation::MultiFreqRadFluidCouplingNurates(Driver *pdriver, int stag
             // N^t = SUM n^0 (I/e) dOmega: the same stored-field difference the energy
             // moments below take -- including where the floor binds, which the raw
             // increment di_cm would miss -- over the bin's lab energy.
-            dN_rad_moment[isp] += (i0_new - i0_old)*domega/(n_0*emid_f(ifr));
+            dN_rad_moment[isp] += adm_ ? (i0_new - i0_old)*domega/emid_f(ifr)
+                                       : (i0_new - i0_old)*domega/(n_0*emid_f(ifr));
           }
 
           m_new[0] += i0_(m,nn,k,j,i)*domega;
-          m_new[1] += n_1*i0_(m,nn,k,j,i)/n_0*domega;
-          m_new[2] += n_2*i0_(m,nn,k,j,i)/n_0*domega;
-          m_new[3] += n_3*i0_(m,nn,k,j,i)/n_0*domega;
+          if (adm_) {
+            m_new[1] += wmom[0]*i0_(m,nn,k,j,i)*domega;
+            m_new[2] += wmom[1]*i0_(m,nn,k,j,i)*domega;
+            m_new[3] += wmom[2]*i0_(m,nn,k,j,i)*domega;
+          } else {
+            m_new[1] += n_1*i0_(m,nn,k,j,i)/n_0*domega;
+            m_new[2] += n_2*i0_(m,nn,k,j,i)/n_0*domega;
+            m_new[3] += n_3*i0_(m,nn,k,j,i)/n_0*domega;
+          }
 
           // Zeroed after m_new has been accumulated from it, so an excised cell hands
           // the fluid only what the source exchanged this step.  Zeroing first would
@@ -740,7 +789,13 @@ TaskStatus Radiation::MultiFreqRadFluidCouplingNurates(Driver *pdriver, int stag
       // metric with sqrt(-g) != 1 this is wrong (as is taking alpha, beta and the
       // tetrad from the analytic background at all).  The constructor has already
       // refused nurates + fluid coupling without DynGRMHD.
-      u0_(m,IEN,k,j,i) += (1.0/alpha)*(-dm0+beta_u[0]*dm1+beta_u[1]*dm2+beta_u[2]*dm3);
+      // With geometry = adm the moments are already sqrt(gamma) E and sqrt(gamma) F_i of
+      // the Eulerian observer, which is what Valencia carries: no frame factor.
+      if (adm_) {
+        u0_(m,IEN,k,j,i) += dm0;
+      } else {
+        u0_(m,IEN,k,j,i) += (1.0/alpha)*(-dm0+beta_u[0]*dm1+beta_u[1]*dm2+beta_u[2]*dm3);
+      }
       u0_(m,IM1,k,j,i) += dm1;
       u0_(m,IM2,k,j,i) += dm2;
       u0_(m,IM3,k,j,i) += dm3;

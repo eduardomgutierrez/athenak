@@ -179,6 +179,9 @@ void SingleZoneImpl(Mesh *pmesh, ParameterInput *pin, const bool restart) {
   auto &nh_c = pmbp->prad->nh_c;
   auto &tet_c = pmbp->prad->tet_c;
   auto &tetcov_c = pmbp->prad->tetcov_c;
+  // geometry = adm stores sqrt(gamma) I rather than n^0 n_0 I
+  const bool adm_geom = pmbp->prad->use_adm_geometry;
+  auto &sqrt_detg_c = pmbp->prad->sqrt_detg_c;
 #if ENABLE_NURATES
   auto &freq_grid = pmbp->prad->freq_grid;
   const int freq_scale = pmbp->prad->flag_fscale;
@@ -288,7 +291,8 @@ void SingleZoneImpl(Mesh *pmesh, ParameterInput *pin, const bool restart) {
                   }
 #endif
                   i0(m, nn, k, j, i) =
-                      n0*n_0*(mult*intensity_cm/(4.0*M_PI))/SQR(SQR(n0_f));
+                      (adm_geom ? sqrt_detg_c(m,k,j,i) : n0*n_0)*
+                      (mult*intensity_cm/(4.0*M_PI))/SQR(SQR(n0_f));
                 }
               }
             }
