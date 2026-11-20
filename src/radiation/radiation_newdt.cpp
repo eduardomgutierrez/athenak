@@ -57,6 +57,20 @@ TaskStatus Radiation::NewTimeStep(Driver *pdriver, int stage) {
   auto &rad_mask_ = pmy_pack->pcoord->excision_floor;
   auto &numn = prgeo->num_neighbors;
   auto &indn = prgeo->ind_neighbors;
+  // geometry = adm: coordinate speeds |alpha s^i - beta^i| can exceed 1, the angular
+  // drift is already per coordinate time, and the redshift d ln(nu)/dt limits the step
+  // through the per-angle energy source or, on a log grid of ratio r, the frequency flux
+  const bool adm_ = use_adm_geometry;
+  auto &t1d1 = tet_d1_x1f;
+  auto &t2d2 = tet_d2_x2f;
+  auto &t3d3 = tet_d3_x3f;
+  auto &adm_geom_rate_ = adm_geom_rate;
+  Real dln_ = 1.0;
+  if (adm_ && multi_freq && freq_fluxes && nfreq > 1) {
+    auto fg = Kokkos::create_mirror_view_and_copy(HostMemSpace(), freq_grid);
+    dln_ = fmin(1.0, log(fg(1)/fg(0)));
+  }
+  Real dtg = std::numeric_limits<float>::max();
 
   // find smallest (dx/c) and (dangle/na) in each direction for radiation problems
   Kokkos::parallel_reduce("RadiationNudt",Kokkos::RangePolicy<>(DevExeSpace(), 0, nmkji),
@@ -82,7 +96,7 @@ TaskStatus Radiation::NewTimeStep(Driver *pdriver, int stage) {
           Real yn = nh_c_.d_view(indn.d_view(n,nb),2);
           Real zn = nh_c_.d_view(indn.d_view(n,nb),3);
           // compute timestep limitation
-          Real n0 = tet_c_(m,0,0,k,j,i);
+          Real n0 = adm_ ? 1.0 : tet_c_(m,0,0,k,j,i);
           Real adt = fmin(tmp_min_dta,(acos(x*xn+y*yn+z*zn)/fabs(na_(m,n,k,j,i,nb)/n0)));
           // set timestep limitation if not excising this cell
           if (excise) {
@@ -93,18 +107,51 @@ TaskStatus Radiation::NewTimeStep(Driver *pdriver, int stage) {
         }
       }
     }
-    min_dt1 = fmin((size.d_view(m).dx1), min_dt1);
-    min_dt2 = fmin((size.d_view(m).dx2), min_dt2);
-    min_dt3 = fmin((size.d_view(m).dx3), min_dt3);
+    Real cmax1 = 1.0, cmax2 = 1.0, cmax3 = 1.0;
+    if (adm_) {
+      for (int n=0; n<=nang1; ++n) {
+        Real v[3] = {0.0, 0.0, 0.0};
+        for (int d=0; d<4; ++d) {
+          v[0] += t1d1(m,d,k,j,i)*nh_c_.d_view(n,d);
+          v[1] += (nx2 > 1) ? t2d2(m,d,k,j,i)*nh_c_.d_view(n,d) : 0.0;
+          v[2] += (nx3 > 1) ? t3d3(m,d,k,j,i)*nh_c_.d_view(n,d) : 0.0;
+        }
+        cmax1 = fmax(cmax1, fabs(v[0]));
+        cmax2 = fmax(cmax2, fabs(v[1]));
+        cmax3 = fmax(cmax3, fabs(v[2]));
+      }
+    }
+    min_dt1 = fmin((size.d_view(m).dx1/cmax1), min_dt1);
+    min_dt2 = fmin((size.d_view(m).dx2/cmax2), min_dt2);
+    min_dt3 = fmin((size.d_view(m).dx3/cmax3), min_dt3);
     min_dta = fmin((tmp_min_dta),        min_dta);
   }, Kokkos::Min<Real>(dt1),  Kokkos::Min<Real>(dt2), Kokkos::Min<Real>(dt3),
      Kokkos::Min<Real>(dta));
+
+  if (adm_) {
+    Kokkos::parallel_reduce("RadiationGeomDt",
+                            Kokkos::RangePolicy<>(DevExeSpace(),0,nmkji),
+    KOKKOS_LAMBDA(const int &idx, Real &min_dtg) {
+      int m = (idx)/nkji;
+      int k = (idx - m*nkji)/nji;
+      int j = (idx - m*nkji - k*nji)/nx1;
+      int i = (idx - m*nkji - k*nji - j*nx1) + is;
+      k += ks;
+      j += js;
+      if (excise && rad_mask_(m,k,j,i)) return;
+      for (int n=0; n<=nang1; ++n) {
+        Real g = fabs(adm_geom_rate_(m,n,k,j,i));
+        if (g > 0.0) { min_dtg = fmin(min_dtg, dln_/g); }
+      }
+    }, Kokkos::Min<Real>(dtg));
+  }
 
   // compute minimum of dt1/dt2/dt3 for 1D/2D/3D problems
   dtnew = dt1;
   if (pmy_pack->pmesh->multi_d) { dtnew = std::min(dtnew, dt2); }
   if (pmy_pack->pmesh->three_d) { dtnew = std::min(dtnew, dt3); }
   if (angular_fluxes_) { dtnew = std::min(dtnew, dta); }
+  if (adm_) { dtnew = std::min(dtnew, dtg); }
 
   return TaskStatus::complete;
 }

@@ -335,6 +335,9 @@ void SourceTerms::BeamSource(DvceArray5D<Real> &i0, const Real bdt) {
   auto &tc = pmy_pack->prad->tetcov_c;
   auto &nh_c_ = pmy_pack->prad->nh_c;
   auto &tet_c_ = pmy_pack->prad->tet_c;
+  // geometry = adm stores sqrt(gamma) I rather than n^0 n_0 I
+  const bool adm_ = pmy_pack->prad->use_adm_geometry;
+  auto &sqg_ = pmy_pack->prad->sqrt_detg_c;
 
   par_for("rad_beam",DevExeSpace(),0,nmb1,ks,ke,js,je,is,ie,
   KOKKOS_LAMBDA(int m, int k, int j, int i) {
@@ -401,7 +404,7 @@ void SourceTerms::BeamSource(DvceArray5D<Real> &i0, const Real bdt) {
           Real n0 = tet_c_(m,0,0,k,j,i);
           Real n_0 = tc(m,0,0,k,j,i)*nh_c_.d_view(n,0) + tc(m,1,0,k,j,i)*nh_c_.d_view(n,1)
                    + tc(m,2,0,k,j,i)*nh_c_.d_view(n,2) + tc(m,3,0,k,j,i)*nh_c_.d_view(n,3);
-          i0(m,n,k,j,i) += n0*n_0*dii_dt_*bdt;
+          i0(m,n,k,j,i) += (adm_ ? sqg_(m,k,j,i) : n0*n_0)*dii_dt_*bdt;
         }
       }
     } else {
@@ -419,7 +422,7 @@ void SourceTerms::BeamSource(DvceArray5D<Real> &i0, const Real bdt) {
           Real n_0 = tc(m,0,0,k,j,i)*nh_c_.d_view(iang,0) + tc(m,1,0,k,j,i)*nh_c_.d_view(iang,1)
                    + tc(m,2,0,k,j,i)*nh_c_.d_view(iang,2) + tc(m,3,0,k,j,i)*nh_c_.d_view(iang,3);
           Real fac = ifr + 1.;
-          i0(m,n,k,j,i) += fac*n0*n_0*dii_dt_*bdt;
+          i0(m,n,k,j,i) += fac*(adm_ ? sqg_(m,k,j,i) : n0*n_0)*dii_dt_*bdt;
         }
       }
 

@@ -242,6 +242,32 @@ class Radiation {
   DvceArray6D<Real> norm_to_tet;      // used in transform b/w normal frame and tet frame
   void SetOrthonormalTetrad();
 
+  // geometry = adm: Eulerian tetrad built from the ADM fields every stage, evolved
+  // variable sqrt(gamma) I instead of n^0 n_0 I (radiation_adm_geometry.hpp)
+  bool use_adm_geometry = false;
+  bool adm_metric_source = false;     // per-angle ADM energy source alpha K_ss - s.da
+  bool angular_frame_initialized = false;
+  DvceArray4D<Real> sqrt_detg_c;      // sqrt(det gamma_ij) at cell centers
+  DvceArray4D<Real> sqrt_detg_x1f;    // ... at x1 faces
+  DvceArray4D<Real> sqrt_detg_x2f;    // ... at x2 faces
+  DvceArray4D<Real> sqrt_detg_x3f;    // ... at x3 faces
+  DvceArray4D<Real> adm_alpha_c;      // cached lapse
+  DvceArray5D<Real> adm_beta_u_c;     // cached shift
+  DvceArray6D<Real> adm_g_dd_c;       // cached spatial metric
+  DvceArray6D<Real> adm_g_uu_c;       // cached inverse spatial metric
+  DvceArray6D<Real> adm_K_dd_c;       // cached extrinsic curvature
+  DvceArray6D<Real> adm_cotriad_c;    // spatial co-triad e^a_i
+  DvceArray5D<Real> adm_grad_alpha_c; // d_i alpha
+  DvceArray5D<Real> adm_grad_beta_u_c;   // d_i beta^j
+  DvceArray5D<Real> adm_grad_g_dd_c;     // d_i gamma_jk
+  DvceArray5D<Real> adm_grad_g_uu_c;     // d_i gamma^jk
+  DvceArray5D<Real> adm_grad_cotriad_c;  // d_i e^a_j
+  DvceArray5D<Real> adm_dt_cotriad_c;    // d_t e^a_j
+  DvceArray5D<Real> adm_geom_rate;    // d ln(nu)/dt per angle, ADMRedshiftRate
+  void SetADMTetrad();
+  void PrepareADMGeometry();
+  TaskStatus PrepareGeometryTask(Driver *d, int stage);
+
   // intensity arrays
   DvceArray5D<Real> i0;         // intensities
   DvceArray5D<Real> coarse_i0;  // intensities on 2x coarser grid (for SMR/AMR)
@@ -269,6 +295,7 @@ class Radiation {
   // ...in "stagen_tl" task list
   TaskStatus CopyCons(Driver *d, int stage);
   TaskStatus CalculateFluxes(Driver *d, int stage);
+  void NeutrinoFreqFluxes();
   TaskStatus SendFlux(Driver *d, int stage);
   TaskStatus RecvFlux(Driver *d, int stage);
   TaskStatus RKUpdate(Driver *d, int stage);

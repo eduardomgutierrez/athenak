@@ -288,6 +288,9 @@ void DynGRMHDPS<EOSPolicy, ErrorPolicy>::QueueDynGRMHDTasks() {
   if (prad != nullptr) {
     // Start tasks
     pnr->QueueTask(&radiation::Radiation::InitRecv, prad, Rad_Recv, "Rad_Recv", Task_Start);
+    // A start task, so it reads this stage's ADM fields before Z4c_Z4c2ADM replaces them
+    pnr->QueueTask(&radiation::Radiation::PrepareGeometryTask, prad, Rad_PrepGeom,
+            "Rad_PrepGeom", Task_Start);
 
     // Run tasks: Radiation transport (runs in parallel with MHD flux)
     pnr->QueueTask(&radiation::Radiation::CopyCons, prad, Rad_CopyI, "Rad_CopyI", Task_Run);
@@ -341,6 +344,12 @@ void DynGRMHDPS<EOSPolicy, ErrorPolicy>::QueueDynGRMHDTasks() {
                   Task_Run, {Rad_RecvI});
     pnr->QueueTask(&radiation::Radiation::Prolongate, prad, Rad_Prolong, "Rad_Prolong",
                  Task_Run, {Rad_BCS});
+    // The analytic CKS geometry is fixed, so its dt is set once by the driver; the ADM
+    // speeds and redshift rate change with the spacetime.
+    if (prad->use_adm_geometry) {
+      pnr->QueueTask(&radiation::Radiation::NewTimeStep, prad, Rad_Newdt, "Rad_Newdt",
+                   Task_Run, {Rad_Prolong});
+    }
     // End tasks
     pnr->QueueTask(&radiation::Radiation::ClearSend, prad, Rad_ClearS, "Rad_ClearS", Task_End);
     pnr->QueueTask(&radiation::Radiation::ClearRecv, prad, Rad_ClearR, "Rad_ClearR", Task_End);

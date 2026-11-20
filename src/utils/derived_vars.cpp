@@ -58,6 +58,9 @@ void ComputeDerivedVariable(std::string name, int index, MeshBlockPack* pmbp,
     auto tetcov_c_ = pmbp->prad->tetcov_c;
     auto domega = pmbp->prad->prgeo->solid_angles;
     auto i0_ = pmbp->prad->i0;
+    // geometry = adm stores sqrt(gamma) I rather than n^0 n_0 I
+    const bool adm_ = pmbp->prad->use_adm_geometry;
+    auto sqg_ = pmbp->prad->sqrt_detg_c;
 
     par_for("moments",DevExeSpace(),0,(nmb-1),ks,ke,js,je,is,ie,
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
@@ -89,7 +92,8 @@ void ComputeDerivedVariable(std::string name, int index, MeshBlockPack* pmbp,
           nmun2 += tet_c_   (m,d,0,k,j,i)*nh_c_.d_view(n,d);
           n_0   += tetcov_c_(m,d,0,k,j,i)*nh_c_.d_view(n,d);
         }
-        dvars(m,index,k,j,i) += (nmun1*nmun2*(i0_(m,n,k,j,i)/(n0*n_0))*domega.d_view(n));
+        Real nrm = adm_ ? sqg_(m,k,j,i) : n0*n_0;
+        dvars(m,index,k,j,i) += (nmun1*nmun2*(i0_(m,n,k,j,i)/nrm)*domega.d_view(n));
       }
     });
   }

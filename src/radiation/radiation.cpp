@@ -215,21 +215,9 @@ Radiation::Radiation(MeshBlockPack *ppack, ParameterInput *pin) :
 
     // flag for frequency fluxes
     freq_fluxes = pin->GetOrAddBoolean("radiation","freq_fluxes",true);
-#if ENABLE_NURATES
-    // Frequency advection closes the bottom of the grid by assuming no flux through
-    // freq_grid(0) -- exact for photons, where that edge is nu = 0, but on the neutrino
-    // grid it is nu_min, so the assumption turns the lowest bin into a reservoir.  The
-    // default here is true, so a run that simply omits the key would get that silently.
-    if (use_nurates && freq_fluxes) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl
-                << "use_nurates with multi_freq requires <radiation>/freq_fluxes = false:"
-                << std::endl
-                << "the nu = 0 boundary it assumes does not exist on a neutrino grid"
-                << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-#endif
+    // The photon frequency flux closes the bottom of the grid by assuming no flux
+    // through freq_grid(0) = 0.  The neutrino grid starts at nu_min > 0 and is closed at
+    // the top, so nurates uses its own kernel with open edges (NeutrinoFreqFluxes).
   } // endif (multi_freq)
 
   // Enable radiation source term (radiation+(M)HD) by default if hydro or mhd enabled
@@ -403,6 +391,60 @@ Radiation::Radiation(MeshBlockPack *ppack, ParameterInput *pin) :
   n_0_floor = pin->GetOrAddReal("radiation","n_0_floor",0.1);
   prgeo = new GeodesicGrid(nlevel, rotate_geo, angular_fluxes);
 
+  // Geometry: 'cks' is the analytic Cartesian Kerr-Schild background (the metric of
+  // <coord>), 'adm' builds the Eulerian tetrad from the ADM fields every stage and is
+  // the only consistent choice on a Z4c spacetime.
+  {
+  std::string geometry = pin->GetOrAddString("radiation", "geometry",
+                                             (pmy_pack->pz4c != nullptr) ? "adm" : "cks");
+  if (geometry.compare("adm") == 0) {
+    use_adm_geometry = true;
+  } else if (geometry.compare("cks") != 0) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "<radiation>/geometry = '" << geometry
+              << "' not implemented; use 'adm' or 'cks'." << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  // With <adm> the radiation tasks are queued only by DynGRMHD (QueueDynGRMHDTasks);
+  // without it MeshBlockPack assembles none and the field would silently never evolve.
+  if (pin->DoesBlockExist("adm") && pmy_pack->pdyngr == nullptr) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "<radiation> with <adm> requires DynGRMHD (<mhd> with "
+              << "dyn_eos); add a passive fluid for transport-only runs" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  if (use_adm_geometry && pmy_pack->padm == nullptr) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "<radiation>/geometry = adm requires an <adm> or <z4c> "
+              << "block" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  // Only the multi-frequency nurates coupling has been carried over to the ADM variable
+  // sqrt(gamma) I; the grey and photon couplings still assume n^0 n_0 I on the analytic
+  // metric.  Transport alone (rad_source = false) works for either.
+  bool adm_coupling_ok = (use_nurates && multi_freq) || !rad_source;
+  if (use_adm_geometry && !adm_coupling_ok) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "<radiation>/geometry = adm supports matter coupling only "
+              << "for multi_freq nurates; set rad_source = false for transport only."
+              << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  if (use_adm_geometry && multi_freq && !use_nurates && freq_fluxes) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "<radiation>/geometry = adm frequency fluxes are "
+              << "implemented for the closed log grid of nurates only." << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  if (!use_adm_geometry && pmy_pack->pz4c != nullptr) {
+    std::cout << "### WARNING in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<radiation>/geometry = cks with <z4c>: transport ignores the evolved "
+              << "spacetime" << std::endl;
+  }
+  adm_metric_source = pin->GetOrAddBoolean("radiation", "adm_metric_source",
+                                           use_adm_geometry);
+  }
+
   // Total number of MeshBlocks on this rank to be used in array dimensioning
   int nmb = std::max((ppack->nmb_thispack), (ppack->pmesh->nmb_maxperrank));
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -422,8 +464,33 @@ Radiation::Radiation(MeshBlockPack *ppack, ParameterInput *pin) :
   if (is_hydro_enabled || is_mhd_enabled) {
     Kokkos::realloc(norm_to_tet,nmb,4,4,ncells3,ncells2,ncells1);
   }
+  if (use_adm_geometry) {
+    Kokkos::realloc(sqrt_detg_c,nmb,ncells3,ncells2,ncells1);
+    Kokkos::realloc(sqrt_detg_x1f,nmb,ncells3,ncells2,ncells1+1);
+    Kokkos::realloc(sqrt_detg_x2f,nmb,ncells3,ncells2+1,ncells1);
+    Kokkos::realloc(sqrt_detg_x3f,nmb,ncells3+1,ncells2,ncells1);
+    Kokkos::realloc(adm_alpha_c,nmb,ncells3,ncells2,ncells1);
+    Kokkos::realloc(adm_beta_u_c,nmb,3,ncells3,ncells2,ncells1);
+    Kokkos::realloc(adm_g_dd_c,nmb,3,3,ncells3,ncells2,ncells1);
+    Kokkos::realloc(adm_g_uu_c,nmb,3,3,ncells3,ncells2,ncells1);
+    Kokkos::realloc(adm_K_dd_c,nmb,3,3,ncells3,ncells2,ncells1);
+    Kokkos::realloc(adm_cotriad_c,nmb,3,3,ncells3,ncells2,ncells1);
+    Kokkos::realloc(adm_grad_alpha_c,nmb,3,ncells3,ncells2,ncells1);
+    Kokkos::realloc(adm_grad_beta_u_c,nmb,9,ncells3,ncells2,ncells1);
+    Kokkos::realloc(adm_grad_g_dd_c,nmb,18,ncells3,ncells2,ncells1);
+    Kokkos::realloc(adm_grad_g_uu_c,nmb,18,ncells3,ncells2,ncells1);
+    Kokkos::realloc(adm_grad_cotriad_c,nmb,27,ncells3,ncells2,ncells1);
+    Kokkos::realloc(adm_dt_cotriad_c,nmb,9,ncells3,ncells2,ncells1);
+    Kokkos::realloc(adm_geom_rate,nmb,prgeo->nangles,ncells3,ncells2,ncells1);
   }
-  SetOrthonormalTetrad();
+  }
+  // With Z4c the ADM fields are not set yet; Driver::InitBoundaryValuesAndPrimitives
+  // rebuilds the geometry once they are.
+  if (use_adm_geometry) {
+    PrepareADMGeometry();
+  } else {
+    SetOrthonormalTetrad();
+  }
 
   // (3) read time-evolution option [already error checked in driver constructor]
   // Then initialize memory and algorithms for reconstruction and Riemann solvers

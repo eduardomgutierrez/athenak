@@ -1122,6 +1122,10 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     auto solid_angles_ = pm->pmb_pack->prad->prgeo->solid_angles;
     auto i0_ = pm->pmb_pack->prad->i0;
     auto norm_to_tet_ = pm->pmb_pack->prad->norm_to_tet;
+    // geometry = adm: i0 is sqrt(gamma) I, the metric is the cached ADM one
+    const bool adm_ = pm->pmb_pack->prad->use_adm_geometry;
+    auto sqg_ = pm->pmb_pack->prad->sqrt_detg_c;
+    auto adm_g_dd_c_ = pm->pmb_pack->prad->adm_g_dd_c;
 
     // Select either Hydro or MHD (if fluid enabled)
     DvceArray5D<Real> w0_;
@@ -1147,7 +1151,15 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
 
       // Extract components of metric
       Real glower[4][4], gupper[4][4];
-      ComputeMetricAndInverse(x1v,x2v,x3v,flat,spin,glower,gupper);
+      if (adm_) {
+        for (int a=0; a<3; ++a) {
+          for (int b=0; b<3; ++b) {
+            glower[a+1][b+1] = adm_g_dd_c_(m,a,b,k,j,i);
+          }
+        }
+      } else {
+        ComputeMetricAndInverse(x1v,x2v,x3v,flat,spin,glower,gupper);
+      }
 
       // coordinate component n^0
       Real n0 = tet_c_(m,0,0,k,j,i);
@@ -1167,7 +1179,8 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
                   nmun2 += tet_c_   (m,d,n2,k,j,i)*nh_c_.d_view(n,d);
                   n_0   += tetcov_c_(m,d,0, k,j,i)*nh_c_.d_view(n,d);
                 }
-                dv(m,n12,k,j,i) += (nmun1*nmun2*(i0_(m,sp_off+n,k,j,i)/(n0*n_0))*
+                Real nrm = adm_ ? sqg_(m,k,j,i) : n0*n_0;
+                dv(m,n12,k,j,i) += (nmun1*nmun2*(i0_(m,sp_off+n,k,j,i)/nrm)*
                                     solid_angles_.d_view(n));
               } // endfor n
             } // endfor isp
@@ -1187,7 +1200,8 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
                   n_0   += tetcov_c_(m,d,0, k,j,i)*nh_c_.d_view(n,d);
                 }
                 int i_fr_ang = sp_off + getFreqAngIndex(ifr, n, nang);
-                dv6d(m,n12,isf,k,j,i) += (nmun1*nmun2*(i0_(m,i_fr_ang,k,j,i)/(n0*n_0))*
+                Real nrm = adm_ ? sqg_(m,k,j,i) : n0*n_0;
+                dv6d(m,n12,isf,k,j,i) += (nmun1*nmun2*(i0_(m,i_fr_ang,k,j,i)/nrm)*
                                           solid_angles_.d_view(n));
               } // endfor n
               // frequency-integrated moments sum over every group and species

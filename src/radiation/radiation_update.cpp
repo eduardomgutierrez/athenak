@@ -59,6 +59,13 @@ TaskStatus Radiation::RKUpdate(Driver *pdriver, int stage) {
   auto &freq_fluxes_ = freq_fluxes;
   auto &divfa_ = divfa;
 
+  // geometry = adm: U = sqrt(gamma) I and the per-angle energy source alpha K_ss - s.da,
+  // unless the neutrino frequency flux carries it (NeutrinoFreqFluxes)
+  const bool adm_ = use_adm_geometry;
+  const bool adm_src_ = use_adm_geometry && adm_metric_source &&
+                        !(freq_fluxes && use_nurates);
+  auto &adm_geom_rate_ = adm_geom_rate;
+
   auto &excise = pmy_pack->pcoord->coord_data.bh_excise;
   auto &rad_mask_ = pmy_pack->pcoord->excision_floor;
   Real &n_0_floor_ = n_0_floor;
@@ -76,6 +83,15 @@ TaskStatus Radiation::RKUpdate(Driver *pdriver, int stage) {
     }
     if (three_d) {
       divf_s += (flx3(m,n,k+1,j,i) - flx3(m,n,k,j,i))/mbsize.d_view(m).dx3;
+    }
+    if (adm_) {
+      // the ADM source belongs to the same explicit RHS as transport, at the stage value
+      Real geom_src = adm_src_ ? adm_geom_rate_(m,iang,k,j,i)*i0_(m,n,k,j,i) : 0.0;
+      Real u = gam0*i0_(m,n,k,j,i) + gam1*i1_(m,n,k,j,i) - beta_dt*(divf_s - geom_src);
+      if (angular_fluxes_ || freq_fluxes_) { u -= beta_dt*divfa_(m,n,k,j,i); }
+      if (excise && rad_mask_(m,k,j,i)) { u = 0.0; }
+      i0_(m,n,k,j,i) = fmax(u, 0.0);
+      return;
     }
     i0_(m,n,k,j,i) = gam0*i0_(m,n,k,j,i)+gam1*i1_(m,n,k,j,i)-beta_dt*divf_s;
 

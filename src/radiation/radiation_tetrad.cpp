@@ -43,6 +43,11 @@ void Radiation::SetOrthonormalTetrad() {
   bool &flat = coord.is_minkowski;
   Real &spin = coord.bh_spin;
 
+  if (use_adm_geometry && angular_frame_initialized) {
+    SetADMTetrad();
+    return;
+  }
+
   // define tetrad frame
   for (int n=0; n<=nang1; ++n) {
     nh_c.h_view(n,0) = 1.0;
@@ -68,6 +73,14 @@ void Radiation::SetOrthonormalTetrad() {
   nh_c.template sync<DevExeSpace>();
   nh_f.template modify<HostMemSpace>();
   nh_f.template sync<DevExeSpace>();
+  angular_frame_initialized = true;
+
+  // The ADM tetrad is rebuilt every stage (PrepareGeometryTask); only the angular frame
+  // above is shared with the analytic Cartesian Kerr-Schild path below.
+  if (use_adm_geometry) {
+    SetADMTetrad();
+    return;
+  }
 
   // set tetrad components
   auto tet_c_ = tet_c;

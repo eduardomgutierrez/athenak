@@ -842,6 +842,8 @@ void Driver::InitBoundaryValuesAndPrimitives(Mesh *pm) {
   // DOES NOT include communications for shearing box boundaries
   radiation::Radiation *prad = pm->pmb_pack->prad;
   if (prad != nullptr) {
+    // the ADM fields are final only now (initial data, restart or new MeshBlocks)
+    if (prad->use_adm_geometry) prad->PrepareADMGeometry();
     (void) prad->RestrictI(this, 0);
     (void) prad->InitRecv(this, -1);  // stage < 0 suppresses InitFluxRecv
     (void) prad->SendI(this, 0);

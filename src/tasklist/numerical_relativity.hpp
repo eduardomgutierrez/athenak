@@ -99,6 +99,7 @@ enum TaskName {
 
   // Radiation tasks (used when <radiation> + <adm>)
   Rad_Recv,
+  Rad_PrepGeom,    // ADM tetrad/geometry for the stage (geometry = adm)
   Rad_CopyI,
   Rad_Flux,
   Rad_SendFlux,
@@ -113,6 +114,7 @@ enum TaskName {
   Rad_RecvI,
   Rad_BCS,
   Rad_Prolong,
+  Rad_Newdt,       // radiation dt from the stage geometry (geometry = adm)
   Rad_ClearS,
   Rad_ClearR,
   Rad_NTASKS,

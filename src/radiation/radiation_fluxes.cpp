@@ -19,6 +19,7 @@
 #include "geodesic-grid/geodesic_grid.hpp"
 #include "radiation.hpp"
 #include "radiation_multi_freq.hpp"
+#include "radiation_adm_geometry.hpp"
 #include "reconstruct/plm.hpp"
 #include "reconstruct/ppm.hpp"
 #include "reconstruct/wenoz.hpp"
@@ -47,12 +48,15 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
   auto &i0_ = i0;
   auto &nh_c_ = nh_c;
   auto &tet_c_ = tet_c;
+  const bool adm_ = use_adm_geometry;
+  auto &sqg_ = sqrt_detg_c;
 
   //--------------------------------------------------------------------------------------
   // i-direction
 
   auto &t1d1 = tet_d1_x1f;
   auto &flx1 = iflx.x1f;
+  auto &sqrt_detg_x1f_ = sqrt_detg_x1f;
   par_for("rflux_x1",DevExeSpace(),0,nmb1,0,nfr_ang1,ks,ke,js,je,is,ie+1,
   KOKKOS_LAMBDA(int m, int n, int k, int j, int i) {
     // compute species, frequency, and angle indices
@@ -65,15 +69,15 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
 
     // convert to primitive n_0 I
     Real iim1, iicc, iim2, iip1, iim3, iip2;
-    iim1 = i0_(m,n,k,j,i-1)/tet_c_(m,0,0,k,j,i-1);
-    iicc = i0_(m,n,k,j,i  )/tet_c_(m,0,0,k,j,i  );
+    iim1 = i0_(m,n,k,j,i-1)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k,j,i-1);
+    iicc = i0_(m,n,k,j,i  )/PrimitiveNorm(adm_,sqg_,tet_c_,m,k,j,i  );
     if (recon_method_ > 0) {
-      iim2 = i0_(m,n,k,j,i-2)/tet_c_(m,0,0,k,j,i-2);
-      iip1 = i0_(m,n,k,j,i+1)/tet_c_(m,0,0,k,j,i+1);
+      iim2 = i0_(m,n,k,j,i-2)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k,j,i-2);
+      iip1 = i0_(m,n,k,j,i+1)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k,j,i+1);
     }
     if (recon_method_ > 1) {
-      iim3 = i0_(m,n,k,j,i-3)/tet_c_(m,0,0,k,j,i-3);
-      iip2 = i0_(m,n,k,j,i+2)/tet_c_(m,0,0,k,j,i+2);
+      iim3 = i0_(m,n,k,j,i-3)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k,j,i-3);
+      iip2 = i0_(m,n,k,j,i+2)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k,j,i+2);
     }
 
     // reconstruct primitive intensity
@@ -108,7 +112,7 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
     }
 
     // compute x1flux
-    flx1(m,n,k,j,i) = n1*iiu;
+    flx1(m,n,k,j,i) = (adm_ ? sqrt_detg_x1f_(m,k,j,i) : 1.0)*n1*iiu;
   });
 
   //--------------------------------------------------------------------------------------
@@ -117,6 +121,7 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
   if (pmy_pack->pmesh->multi_d) {
     auto &t2d2 = tet_d2_x2f;
     auto &flx2 = iflx.x2f;
+    auto &sqrt_detg_x2f_ = sqrt_detg_x2f;
     par_for("rflux_x2",DevExeSpace(),0,nmb1,0,nfr_ang1,ks,ke,js,je+1,is,ie,
     KOKKOS_LAMBDA(int m, int n, int k, int j, int i) {
       // compute species, frequency, and angle indices
@@ -129,15 +134,15 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
 
       // convert to primitive n_0 I
       Real iim1, iicc, iim2, iip1, iim3, iip2;
-      iim1 = i0_(m,n,k,j-1,i)/tet_c_(m,0,0,k,j-1,i);
-      iicc = i0_(m,n,k,j  ,i)/tet_c_(m,0,0,k,j  ,i);
+      iim1 = i0_(m,n,k,j-1,i)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k,j-1,i);
+      iicc = i0_(m,n,k,j  ,i)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k,j  ,i);
       if (recon_method_ > 0) {
-        iim2 = i0_(m,n,k,j-2,i)/tet_c_(m,0,0,k,j-2,i);
-        iip1 = i0_(m,n,k,j+1,i)/tet_c_(m,0,0,k,j+1,i);
+        iim2 = i0_(m,n,k,j-2,i)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k,j-2,i);
+        iip1 = i0_(m,n,k,j+1,i)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k,j+1,i);
       }
       if (recon_method_ > 1) {
-        iim3 = i0_(m,n,k,j-3,i)/tet_c_(m,0,0,k,j-3,i);
-        iip2 = i0_(m,n,k,j+2,i)/tet_c_(m,0,0,k,j+2,i);
+        iim3 = i0_(m,n,k,j-3,i)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k,j-3,i);
+        iip2 = i0_(m,n,k,j+2,i)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k,j+2,i);
       }
 
       // reconstruct primitive intensity
@@ -172,7 +177,7 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
       }
 
       // compute x2flux
-      flx2(m,n,k,j,i) = n2*iiu;
+      flx2(m,n,k,j,i) = (adm_ ? sqrt_detg_x2f_(m,k,j,i) : 1.0)*n2*iiu;
     });
   }
 
@@ -182,6 +187,7 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
   if (pmy_pack->pmesh->three_d) {
     auto &t3d3 = tet_d3_x3f;
     auto &flx3 = iflx.x3f;
+    auto &sqrt_detg_x3f_ = sqrt_detg_x3f;
     par_for("rflux_x3",DevExeSpace(),0,nmb1,0,nfr_ang1,ks,ke+1,js,je,is,ie,
     KOKKOS_LAMBDA(int m, int n, int k, int j, int i) {
       // compute species, frequency, and angle indices
@@ -194,15 +200,15 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
 
       // convert to primitive n_0 I
       Real iim1, iicc, iim2, iip1, iim3, iip2;
-      iim1 = i0_(m,n,k-1,j,i)/tet_c_(m,0,0,k-1,j,i);
-      iicc = i0_(m,n,k  ,j,i)/tet_c_(m,0,0,k  ,j,i);
+      iim1 = i0_(m,n,k-1,j,i)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k-1,j,i);
+      iicc = i0_(m,n,k  ,j,i)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k  ,j,i);
       if (recon_method_ > 0) {
-        iim2 = i0_(m,n,k-2,j,i)/tet_c_(m,0,0,k-2,j,i);
-        iip1 = i0_(m,n,k+1,j,i)/tet_c_(m,0,0,k+1,j,i);
+        iim2 = i0_(m,n,k-2,j,i)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k-2,j,i);
+        iip1 = i0_(m,n,k+1,j,i)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k+1,j,i);
       }
       if (recon_method_ > 1) {
-        iim3 = i0_(m,n,k-3,j,i)/tet_c_(m,0,0,k-3,j,i);
-        iip2 = i0_(m,n,k+2,j,i)/tet_c_(m,0,0,k+2,j,i);
+        iim3 = i0_(m,n,k-3,j,i)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k-3,j,i);
+        iip2 = i0_(m,n,k+2,j,i)/PrimitiveNorm(adm_,sqg_,tet_c_,m,k+2,j,i);
       }
 
       // reconstruct primitive intensity
@@ -237,7 +243,7 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
       }
 
       // compute x3flux
-      flx3(m,n,k,j,i) = n3*iiu;
+      flx3(m,n,k,j,i) = (adm_ ? sqrt_detg_x3f_(m,k,j,i) : 1.0)*n3*iiu;
     });
   }
 
@@ -265,7 +271,9 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
       Real i0_n = i0_(m,n,k,j,i);
       for (int nb=0; nb<numn.d_view(iang); ++nb) {
         Real na_tmp = na_(m,iang,k,j,i,nb);
-        Real flx_edge = na_tmp/tet_c_tmp;
+        // ADM drift is a coordinate-time angular velocity, so it advects U=sqrt(gamma) I
+      // itself; CKS advects the invariant primitive U/k^0.
+      Real flx_edge = adm_ ? na_tmp : na_tmp/tet_c_tmp;
         if (na_tmp < 0.0) {
           int n_neighbor =
               getSpecFreqAngIndex(isp, ifr, indn.d_view(iang,nb), nfrq, nang);
@@ -280,7 +288,9 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
   }
 
   // Frequency Fluxes
-  if (freq_fluxes) {
+  if (freq_fluxes && use_nurates) {
+    NeutrinoFreqFluxes();
+  } else if (freq_fluxes) {
     auto &size  = pmy_pack->pmb->mb_size;
     auto &coord = pmy_pack->pcoord->coord_data;
     bool &flat = coord.is_minkowski;
@@ -467,6 +477,114 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
   } // endif freq_fluxes
 
   return TaskStatus::complete;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn  void Radiation::NeutrinoFreqFluxes
+//! \brief Redshift of the neutrino spectrum between frequency bins, number conserving.
+//!
+//! Along a ray d ln(nu)/dt = R: R = alpha K_ij s^i s^j - s^i d_i alpha for geometry = adm
+//! (adm_geom_rate), and -nnu_coeff/n^0 on the stationary CKS background, the rate the
+//! photon kernel above uses.  The number per bin, N_b = i0_b/e_b with e_b the bin's mid
+//! energy (the same dN = dE/e_mid the source terms use), is advected in x = ln(nu) at
+//! speed R:
+//!   dN_b/dt = -(Phi_{b+1/2} - Phi_{b-1/2}),   Phi = R n_face,
+//! with n = N/dx the density per unit ln(nu) on the (uniform in x) log grid and n_face
+//! the upwind bin's van Leer-limited linear reconstruction, and i0_b changes by e_b dN_b.
+//! First-order upwinding would move <ln nu> at the right speed but widen the spectrum
+//! by sigma^2 ~ R dx t, raising <nu> by exp(sigma^2/2): ~20% for twelve bins over
+//! 1-300 MeV after one e-fold.  The limiter keeps n_face between neighbouring bins, so
+//! the update stays positive under the same CFL; the edge bins are first order.
+//! The sum over bins of N changes only through the two grid edges, and in the
+//! continuum this is d_t I_nu = -d_nu(nu' I_nu) + (nu'/nu) I_nu: the energy
+//! source alpha K_ss - s.da of the grey ADM equation is contained in it, so RKUpdate
+//! does not add that source when this runs.
+//!
+//! The grid ends at nu_min and at the top bin's upper edge, and neutrinos cross both:
+//! outflow takes the edge
+//! bin's density; inflow extrapolates it: dN/dln(nu) ~ nu^3 below nu_min (the
+//! Fermi-Dirac low-energy limit), log-linear from the top two bins above.
+
+void Radiation::NeutrinoFreqFluxes() {
+  RegionIndcs &indcs = pmy_pack->pmesh->mb_indcs;
+  int &is = indcs.is, &ie = indcs.ie;
+  int &js = indcs.js, &je = indcs.je;
+  int &ks = indcs.ks, &ke = indcs.ke;
+  int nfrq = nfreq;
+  int nang = prgeo->nangles;
+  int nsp_ang1 = nspecies*nang - 1;
+  int nmb1 = pmy_pack->nmb_thispack - 1;
+
+  auto &i0_ = i0;
+  auto &divfa_ = divfa;
+  auto &nu_tet = freq_grid;
+  auto &tet_c_ = tet_c;
+  auto &nnu_coeff_ = nnu_coeff;
+  auto &adm_geom_rate_ = adm_geom_rate;
+  const bool adm_ = use_adm_geometry;
+  if (!angular_fluxes) Kokkos::deep_copy(divfa_, 0);
+
+  par_for("rflux_freq_nu",DevExeSpace(),0,nmb1,0,nsp_ang1,ks,ke,js,je,is,ie,
+  KOKKOS_LAMBDA(int m, int sa, int k, int j, int i) {
+    int isp  = sa / nang;
+    int iang = sa - isp*nang;
+    int sp_off = isp*nfrq*nang;
+    Real rate = adm_ ? adm_geom_rate_(m,iang,k,j,i)
+                     : -nnu_coeff_(m,iang,k,j,i)/tet_c_(m,0,0,k,j,i);
+    if (rate == 0.0) return;
+
+    // bin b spans [nu_tet(b), nu_tet(b+1)]; the top bin continues the log spacing
+    const int nf1 = nfrq - 1;
+    const Real nu_top = nu_tet(nf1)*nu_tet(nf1)/nu_tet(nf1-1);
+    auto edge = [&](int f) { return (f < nfrq) ? nu_tet(f) : nu_top; };
+    // number per unit ln(nu), N_b/dx_b, in i0 units over energy
+    auto ndens = [&](int b) {
+      Real lo = edge(b), hi = edge(b+1);
+      return i0_(m, sp_off + getFreqAngIndex(b, iang, nang), k, j, i)/
+             (sqrt(lo*hi)*log(hi/lo));
+    };
+
+    // van Leer-limited increment of n across bin b (zero in the edge bins)
+    auto slope = [&](int b) {
+      if (b <= 0 || b >= nf1) return 0.0;
+      Real dm = ndens(b) - ndens(b-1);
+      Real dp = ndens(b+1) - ndens(b);
+      return (dm*dp > 0.0) ? 2.0*dm*dp/(dm + dp) : 0.0;
+    };
+
+    Real flx_lo = 0.0;   // number flux through the lower face of the current bin
+    for (int f=0; f<=nfrq; ++f) {
+      Real nu_f = edge(f);
+      Real vnu = rate;
+      Real n_up;
+      if (f == 0) {
+        Real n0d = ndens(0);
+        Real mid0 = sqrt(edge(0)*edge(1));
+        n_up = (vnu > 0.0) ? n0d*SQR(nu_f/mid0)*(nu_f/mid0) : n0d;
+      } else if (f == nfrq) {
+        Real nl = ndens(nf1);
+        n_up = nl;
+        if (vnu < 0.0) {
+          Real nl1 = ndens(nf1-1);
+          Real ratio = (nl1 != 0.0) ? nl/nl1 : 0.0;
+          Real ml = sqrt(edge(nf1)*edge(nfrq));
+          Real ml1 = sqrt(edge(nf1-1)*edge(nf1));
+          n_up = (ratio > 0.0 && ratio < 1.0) ?
+                 nl*pow(ratio, log(nu_f/ml)/log(ml/ml1)) : ((ratio >= 1.0) ? nl : 0.0);
+        }
+      } else {
+        n_up = (vnu > 0.0) ? ndens(f-1) + 0.5*slope(f-1) : ndens(f) - 0.5*slope(f);
+      }
+      Real flx = vnu*n_up;
+      if (f > 0) {
+        int b = f - 1;
+        Real e_b = sqrt(edge(b)*edge(b+1));
+        divfa_(m, sp_off + getFreqAngIndex(b, iang, nang), k, j, i) += e_b*(flx - flx_lo);
+      }
+      flx_lo = flx;
+    }
+  });
+  return;
 }
 
 } // namespace radiation
