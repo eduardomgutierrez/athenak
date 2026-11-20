@@ -136,6 +136,7 @@ add_executable(
         pgen/tests/shock_tube.cpp
         pgen/tests/shwave.cpp
         pgen/tests/rad_beam.cpp
+        pgen/tests/rad_adm_redshift.cpp
         pgen/tests/rad_linear_wave.cpp
         pgen/tests/rad_m1_diffusiontest.cpp
         pgen/tests/rad_m1_velocityjump.cpp

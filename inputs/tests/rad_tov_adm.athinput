@@ -1,0 +1,120 @@
+<comment>
+problem = Smoke test: TOV star (DD2) on Z4c with multi-frequency bns_nurates Boltzmann
+          transport on the evolved metric (<radiation>/geometry = adm), full matter
+          coupling and Ye evolution.  Build with -D PROBLEM=dyn_grmhd/dyngr_tov and
+          -D Athena_ENABLE_NURATES=ON, and point the two table paths at local copies.
+
+<job>
+basename = tov
+
+<mesh>
+nghost = 4
+nx1    = 32
+x1min  = -16.0
+x1max  = 16.0
+ix1_bc = outflow
+ox1_bc = outflow
+nx2    = 32
+x2min  = -16.0
+x2max  = 16.0
+ix2_bc = outflow
+ox2_bc = outflow
+nx3    = 32
+x3min  = -16.0
+x3max  = 16.0
+ix3_bc = outflow
+ox3_bc = outflow
+
+<meshblock>
+nx1 = 16
+nx2 = 16
+nx3 = 16
+
+<time>
+evolution  = dynamic
+integrator = rk3
+cfl_number = 0.2
+nlim       = 10
+tlim       = 10000
+ndiag      = 1
+
+<coord>
+general_rel = true
+a           = 0.0
+excise      = false
+
+<mhd>
+eos         = ideal
+dyn_eos     = compose
+dyn_error   = reset_floor
+reconstruct = wenoz
+rsolver     = hlle
+dfloor      = 1.28e-13
+tfloor      = 1.28e-11
+dthreshold  = 0.1
+gamma       = 2.0
+dyn_scratch = 0
+fofc        = true
+enforce_maximum = false
+nscalars    = 1
+s0_atmosphere = 0.5
+table       = DD2.athtab
+
+<adm>
+
+<z4c>
+diss         = 0.1
+extrap_order = 2
+
+<radiation>
+geometry       = adm
+radiation_type = neutrino
+nspecies       = 3
+use_nurates    = true
+nlevel         = 1
+multi_freq     = true
+nfreq          = 8
+nu_min         = 1.0
+nu_max         = 300.0
+freq_scale     = log
+freq_fluxes    = true
+affect_fluid   = true
+evolve_ye      = true
+reconstruct    = plm
+
+<bns_nurates>
+use_inelastic_scatt = false
+use_abs_em          = true
+use_pair            = true
+use_brem            = true
+use_iso             = true
+use_equilibrium_distribution = true
+use_partial_equilibrium      = true
+
+<problem>
+table     = DD2_T0.1_beta.athtab
+rhoc      = 1.28e-3
+kappa     = 100.0
+npoints   = 10000.0
+dr        = 1e-3
+b_norm    = 0.0
+pcut      = 1e-6
+magindex  = 1
+isotropic = true
+user_hist = true
+v_pert    = 0.0
+rho_cut   = 1.0e-7
+
+<output1>
+file_type = tab
+variable  = rad_coord
+dt        = 1.0e-6
+slice_x2  = 0.5
+slice_x3  = 0.5
+
+<output2>
+file_type = tab
+variable  = mhd_w
+dt        = 1.0e-6
+slice_x2  = 0.5
+slice_x3  = 0.5

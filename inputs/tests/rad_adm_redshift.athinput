@@ -1,0 +1,84 @@
+<comment>
+problem = constant K_ij = -H gamma_ij redshift of an isotropic neutrino spectrum,
+          <radiation>/geometry = adm, transport only (rad_adm_redshift pgen).
+          N must stay constant up to the flux through nu_min and nu_max, and the mean
+          energy must fall as exp(-H t).  At t = 2 (one e-fold) the mean energy error is
+          5.8e-2 / 1.4e-2 / 4.5e-3 for nfreq = 16 / 32 / 64, N/N0 - 1 = -2.6e-3 (the part
+          redshifted below nu_min).  hubble < 0 checks blueshift; dropping multi_freq
+          checks the grey per-angle source, sqrt(gamma) E ~ exp(-H t).
+
+<job>
+basename = redshift
+
+<time>
+evolution  = dynamic
+integrator = rk2
+cfl_number = 0.3
+nlim       = -1
+tlim       = 2.0
+
+<mesh>
+nghost = 2
+nx1    = 4
+x1min  = -1.0
+x1max  = 1.0
+ix1_bc = periodic
+ox1_bc = periodic
+nx2    = 4
+x2min  = -1.0
+x2max  = 1.0
+ix2_bc = periodic
+ox2_bc = periodic
+nx3    = 4
+x3min  = -1.0
+x3max  = 1.0
+ix3_bc = periodic
+ox3_bc = periodic
+
+<meshblock>
+nx1 = 4
+nx2 = 4
+nx3 = 4
+
+<adm>
+
+<coord>
+general_rel = true
+minkowski   = true
+a           = 0.0
+excise      = false
+
+<mhd>
+eos         = ideal
+gamma       = 1.3333333333
+dyn_eos     = ideal
+dyn_error   = reset_floor
+reconstruct = plm
+rsolver     = llf
+dfloor      = 1.0e-12
+pfloor      = 1.0e-14
+
+<radiation>
+geometry       = adm
+radiation_type = neutrino
+nspecies       = 3
+use_nurates    = true
+nurates_toy_scattering = 0.0
+rad_source     = false
+nlevel         = 1
+multi_freq     = true
+nfreq          = 16
+nu_min         = 1.0
+nu_max         = 300.0
+freq_scale     = log
+freq_fluxes    = true
+reconstruct    = plm
+
+<problem>
+pgen_name = rad_adm_redshift
+hubble    = 0.5
+spec_temp = 10.0
+erad      = 1.0
+
+<bns_nurates>
+use_inelastic_scatt = false
