@@ -490,11 +490,12 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
 //! speed R:
 //!   dN_b/dt = -(Phi_{b+1/2} - Phi_{b-1/2}),   Phi = R n_face,
 //! with n = N/dx the density per unit ln(nu) on the (uniform in x) log grid and n_face
-//! the upwind bin's van Leer-limited linear reconstruction, and i0_b changes by e_b dN_b.
-//! First-order upwinding would move <ln nu> at the right speed but widen the spectrum
-//! by sigma^2 ~ R dx t, raising <nu> by exp(sigma^2/2): ~20% for twelve bins over
-//! 1-300 MeV after one e-fold.  The limiter keeps n_face between neighbouring bins, so
-//! the update stays positive under the same CFL; the edge bins are first order.
+//! the upwind bin's n (freq_flux_order = 1) or its van Leer-limited linear
+//! reconstruction (freq_flux_order = 2), and i0_b changes by e_b dN_b.  First order
+//! moves <ln nu> at the right speed but widens the spectrum by sigma^2 ~ R dx t,
+//! raising <nu> by exp(sigma^2/2): ~20% for sixteen bins over 1-300 MeV after one
+//! e-fold, ~6% at second order.  The limiter keeps n_face between neighbouring bins,
+//! so the update stays positive under the same CFL; the edge bins are first order.
 //! The sum over bins of N changes only through the two grid edges, and in the
 //! continuum this is d_t I_nu = -d_nu(nu' I_nu) + (nu'/nu) I_nu: the energy
 //! source alpha K_ss - s.da of the grey ADM equation is contained in it, so RKUpdate
@@ -522,6 +523,7 @@ void Radiation::NeutrinoFreqFluxes() {
   auto &nnu_coeff_ = nnu_coeff;
   auto &adm_geom_rate_ = adm_geom_rate;
   const bool adm_ = use_adm_geometry;
+  const bool plm_ = (freq_flux_order == 2);
   if (!angular_fluxes) Kokkos::deep_copy(divfa_, 0);
 
   par_for("rflux_freq_nu",DevExeSpace(),0,nmb1,0,nsp_ang1,ks,ke,js,je,is,ie,
@@ -546,7 +548,7 @@ void Radiation::NeutrinoFreqFluxes() {
 
     // van Leer-limited increment of n across bin b (zero in the edge bins)
     auto slope = [&](int b) {
-      if (b <= 0 || b >= nf1) return 0.0;
+      if (!plm_ || b <= 0 || b >= nf1) return 0.0;
       Real dm = ndens(b) - ndens(b-1);
       Real dp = ndens(b+1) - ndens(b);
       return (dm*dp > 0.0) ? 2.0*dm*dp/(dm + dp) : 0.0;

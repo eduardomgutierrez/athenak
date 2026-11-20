@@ -1,7 +1,8 @@
 <comment>
 problem = Smoke test: TOV star (DD2) on Z4c with multi-frequency bns_nurates Boltzmann
           transport on the evolved metric (<radiation>/geometry = adm), full matter
-          coupling and Ye evolution.  Build with -D PROBLEM=dyn_grmhd/dyngr_tov and
+          coupling, Ye evolution and the radiation stress-energy fed into Z4c
+          (backreact_tmunu, on by default with Z4c).  Build with -D PROBLEM=dyn_grmhd/dyngr_tov and
           -D Athena_ENABLE_NURATES=ON, and point the two table paths at local copies.
 
 <job>

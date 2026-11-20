@@ -215,6 +215,12 @@ Radiation::Radiation(MeshBlockPack *ppack, ParameterInput *pin) :
 
     // flag for frequency fluxes
     freq_fluxes = pin->GetOrAddBoolean("radiation","freq_fluxes",true);
+    freq_flux_order = pin->GetOrAddInteger("radiation", "freq_flux_order", 1);
+    if (freq_flux_order != 1 && freq_flux_order != 2) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "<radiation>/freq_flux_order must be 1 or 2" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
     // The photon frequency flux closes the bottom of the grid by assuming no flux
     // through freq_grid(0) = 0.  The neutrino grid starts at nu_min > 0 and is closed at
     // the top, so nurates uses its own kernel with open edges (NeutrinoFreqFluxes).
@@ -443,6 +449,15 @@ Radiation::Radiation(MeshBlockPack *ppack, ParameterInput *pin) :
   }
   adm_metric_source = pin->GetOrAddBoolean("radiation", "adm_metric_source",
                                            use_adm_geometry);
+  // As <radiation_m1>/backreact_tmunu; only meaningful with geometry = adm and Z4c
+  backreact_tmunu = pin->GetOrAddBoolean("radiation", "backreact_tmunu",
+                                         use_adm_geometry && pmy_pack->pz4c != nullptr);
+  if (backreact_tmunu && !(use_adm_geometry && pmy_pack->pz4c != nullptr)) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "<radiation>/backreact_tmunu requires geometry = adm and "
+              << "<z4c>" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   }
 
   // Total number of MeshBlocks on this rank to be used in array dimensioning

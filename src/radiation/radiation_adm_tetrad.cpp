@@ -18,6 +18,7 @@
 #include "coordinates/coordinates.hpp"
 #include "driver/driver.hpp"
 #include "geodesic-grid/geodesic_grid.hpp"
+#include "z4c/tmunu.hpp"
 #include "z4c/z4c.hpp"
 #include "radiation.hpp"
 #include "radiation_adm_geometry.hpp"
@@ -405,6 +406,81 @@ TaskStatus Radiation::PrepareGeometryTask(Driver *pdriver, int stage) {
     return TaskStatus::complete;
   }
   SetADMTetrad();
+  return TaskStatus::complete;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn TaskStatus Radiation::SetTmunu(Driver *pdriver, int stage)
+//! \brief Add the radiation stress-energy to the Z4c source, as RadiationM1::SetTmunu
+//!        does: the Eulerian E = sum I dOmega, S_i = sum I s_i dOmega and
+//!        S_ij = sum I s_i s_j dOmega over species, groups and angles, with
+//!        I = i0/sqrt(gamma).
+//!        DynGRMHD::SetTmunu sets the fluid part first; this adds to it.
+
+TaskStatus Radiation::SetTmunu(Driver *pdriver, int stage) {
+  if (!backreact_tmunu || !use_adm_geometry || pmy_pack->ptmunu == nullptr) {
+    return TaskStatus::complete;
+  }
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  int &is = indcs.is, &ie = indcs.ie;
+  int &js = indcs.js, &je = indcs.je;
+  int &ks = indcs.ks, &ke = indcs.ke;
+  int nmb1 = pmy_pack->nmb_thispack - 1;
+  int nang = prgeo->nangles;
+  int nsf = nspecies*nfreq;
+
+  auto &tmunu = pmy_pack->ptmunu->tmunu;
+  auto &i0_ = i0;
+  auto &nh_c_ = nh_c;
+  auto &tet_c_ = tet_c;
+  auto &sqg_ = sqrt_detg_c;
+  auto &adm_g_dd_c_ = adm_g_dd_c;
+  auto &solid_angles_ = prgeo->solid_angles;
+  auto &excise = pmy_pack->pcoord->coord_data.bh_excise;
+  auto &rad_mask_ = pmy_pack->pcoord->excision_floor;
+
+  par_for("rad_tmunu",DevExeSpace(),0,nmb1,ks,ke,js,je,is,ie,
+  KOKKOS_LAMBDA(int m, int k, int j, int i) {
+    if (excise && rad_mask_(m,k,j,i)) return;
+    Real e = 0.0;
+    Real s_d[3] = {0.0, 0.0, 0.0};
+    Real s_dd[3][3] = {{0.0}};
+    for (int n=0; n<nang; ++n) {
+      // all species and groups of one ray share its direction
+      Real w = 0.0;
+      for (int sf=0; sf<nsf; ++sf) {
+        w += i0_(m, sf*nang + n, k, j, i);
+      }
+      w *= solid_angles_.d_view(n);
+      Real su[3] = {0.0, 0.0, 0.0};
+      for (int a=0; a<3; ++a) {
+        for (int d=0; d<3; ++d) {
+          su[d] += tet_c_(m,a+1,d+1,k,j,i)*nh_c_.d_view(n,a+1);
+        }
+      }
+      Real sl[3] = {0.0, 0.0, 0.0};
+      for (int a=0; a<3; ++a) {
+        for (int b=0; b<3; ++b) {
+          sl[a] += adm_g_dd_c_(m,a,b,k,j,i)*su[b];
+        }
+      }
+      e += w;
+      for (int a=0; a<3; ++a) {
+        s_d[a] += w*sl[a];
+        for (int b=a; b<3; ++b) {
+          s_dd[a][b] += w*sl[a]*sl[b];
+        }
+      }
+    }
+    Real ivol = 1.0/sqg_(m,k,j,i);
+    tmunu.E(m,k,j,i) += e*ivol;
+    for (int a=0; a<3; ++a) {
+      tmunu.S_d(m,a,k,j,i) += s_d[a]*ivol;
+      for (int b=a; b<3; ++b) {
+        tmunu.S_dd(m,a,b,k,j,i) += s_dd[a][b]*ivol;
+      }
+    }
+  });
   return TaskStatus::complete;
 }
 

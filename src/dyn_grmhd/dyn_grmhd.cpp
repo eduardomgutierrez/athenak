@@ -300,8 +300,18 @@ void DynGRMHDPS<EOSPolicy, ErrorPolicy>::QueueDynGRMHDTasks() {
             Task_Run, {Rad_Flux});
     pnr->QueueTask(&radiation::Radiation::RecvFlux, prad, Rad_RecvFlux, "Rad_RecvFlux",
             Task_Run, {Rad_SendFlux});
-    pnr->QueueTask(&radiation::Radiation::RKUpdate, prad, Rad_ExplRK, "Rad_ExplRK",
+    // The stress-energy of the stage's field, so it has to precede the RK update.
+    // Queued whenever Z4c is, so Z4c_CalcRHS's optional dependency on it always
+    // resolves; the task itself is a no-op unless backreact_tmunu is set.
+    if (pz4c != nullptr) {
+      pnr->QueueTask(&radiation::Radiation::SetTmunu, prad, Rad_SetTmunu,
+            "Rad_SetTmunu", Task_Run, {MHD_SetTmunu});
+      pnr->QueueTask(&radiation::Radiation::RKUpdate, prad, Rad_ExplRK, "Rad_ExplRK",
+            Task_Run, {Rad_RecvFlux, Rad_SetTmunu});
+    } else {
+      pnr->QueueTask(&radiation::Radiation::RKUpdate, prad, Rad_ExplRK, "Rad_ExplRK",
             Task_Run, {Rad_RecvFlux});
+    }
 
 #if ENABLE_NURATES
     if (prad->use_nurates) {

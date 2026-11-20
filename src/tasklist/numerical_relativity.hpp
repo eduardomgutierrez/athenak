@@ -100,6 +100,7 @@ enum TaskName {
   // Radiation tasks (used when <radiation> + <adm>)
   Rad_Recv,
   Rad_PrepGeom,    // ADM tetrad/geometry for the stage (geometry = adm)
+  Rad_SetTmunu,    // radiation stress-energy for Z4c (geometry = adm)
   Rad_CopyI,
   Rad_Flux,
   Rad_SendFlux,

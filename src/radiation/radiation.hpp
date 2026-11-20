@@ -200,6 +200,7 @@ class Radiation {
   int flag_fscale;             // 0: linear, 1: log, 2: customize
   Real nu_max, nu_min;         // minimum and maximum frequency (excluding zero and infinity)
   bool freq_fluxes;            // flag to enable/disable frequency fluxes
+  int freq_flux_order = 1;     // 1 or 2: reconstruction order of NeutrinoFreqFluxes
   // Bin lower edges.  Photons: code frequency units.  Neutrinos with nurates: MeV,
   // since a code-unit neutrino energy underflows single precision.
   DvceArray1D<Real> freq_grid;
@@ -267,6 +268,8 @@ class Radiation {
   void SetADMTetrad();
   void PrepareADMGeometry();
   TaskStatus PrepareGeometryTask(Driver *d, int stage);
+  bool backreact_tmunu = false;       // add the radiation stress-energy to Z4c
+  TaskStatus SetTmunu(Driver *d, int stage);
 
   // intensity arrays
   DvceArray5D<Real> i0;         // intensities

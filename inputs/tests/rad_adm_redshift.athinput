@@ -2,9 +2,10 @@
 problem = constant K_ij = -H gamma_ij redshift of an isotropic neutrino spectrum,
           <radiation>/geometry = adm, transport only (rad_adm_redshift pgen).
           N must stay constant up to the flux through nu_min and nu_max, and the mean
-          energy must fall as exp(-H t).  At t = 2 (one e-fold) the mean energy error is
-          5.8e-2 / 1.4e-2 / 4.5e-3 for nfreq = 16 / 32 / 64, N/N0 - 1 = -2.6e-3 (the part
-          redshifted below nu_min).  hubble < 0 checks blueshift; dropping multi_freq
+          energy must fall as exp(-H t).  At t = 2 (one e-fold), with
+          freq_flux_order = 2, the mean energy error is 5.8e-2 / 1.4e-2 / 4.5e-3 for
+          nfreq = 16 / 32 / 64 and N/N0 - 1 = -2.6e-3 (the part redshifted below
+          nu_min); freq_flux_order = 1 gives 2.0e-1 at nfreq = 16.  hubble < 0 checks blueshift; dropping multi_freq
           checks the grey per-angle source, sqrt(gamma) E ~ exp(-H t).
 
 <job>
@@ -72,6 +73,7 @@ nu_min         = 1.0
 nu_max         = 300.0
 freq_scale     = log
 freq_fluxes    = true
+freq_flux_order = 2
 reconstruct    = plm
 
 <problem>
