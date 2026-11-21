@@ -147,7 +147,8 @@ void MeshRefinement::InitRecvAMR(int nleaf) {
     nfc_tosend += 1;
   }
   if (pmy_mesh->pmb_pack->prad != nullptr) {
-    ncc_tosend += (pmy_mesh->pmb_pack->prad->prgeo->nangles);
+    ncc_tosend += (pmy_mesh->pmb_pack->prad->nspecies*pmy_mesh->pmb_pack->prad->nfreq*
+                   pmy_mesh->pmb_pack->prad->prgeo->nangles);
   }
   if (pmy_mesh->pmb_pack->pradm1 != nullptr) {
     ncc_tosend += (pmy_mesh->pmb_pack->pradm1->nvarstot);
@@ -402,7 +403,8 @@ void MeshRefinement::PackAndSendAMR(int nleaf) {
     nfc_tosend += 1;
   }
   if (pmy_mesh->pmb_pack->prad != nullptr) {
-    ncc_tosend += (pmy_mesh->pmb_pack->prad->prgeo->nangles);
+    ncc_tosend += (pmy_mesh->pmb_pack->prad->nspecies*pmy_mesh->pmb_pack->prad->nfreq*
+                   pmy_mesh->pmb_pack->prad->prgeo->nangles);
   }
   if (pmy_mesh->pmb_pack->pradm1 != nullptr) {
     ncc_tosend += (pmy_mesh->pmb_pack->pradm1->nvarstot);
@@ -546,7 +548,7 @@ void MeshRefinement::PackAndSendAMR(int nleaf) {
   }
   if (prad != nullptr) {
     PackAMRBuffersCC(prad->i0, prad->coarse_i0, ncc_sent, nfc_sent);
-    ncc_sent += prad->prgeo->nangles;
+    ncc_sent += prad->nspecies*prad->nfreq*prad->prgeo->nangles;
   }
   if (pradm1 != nullptr) {
     PackAMRBuffersCC(pradm1->u0, pradm1->coarse_u0, ncc_sent, nfc_sent);
@@ -841,7 +843,7 @@ void MeshRefinement::ClearRecvAndUnpackAMR() {
   }
   if (prad != nullptr) {
     UnpackAMRBuffersCC(prad->i0, prad->coarse_i0, ncc_recv, nfc_recv);
-    ncc_recv += prad->prgeo->nangles;
+    ncc_recv += prad->nspecies*prad->nfreq*prad->prgeo->nangles;
   }
   if (pradm1 != nullptr) {
     UnpackAMRBuffersCC(pradm1->u0, pradm1->coarse_u0, ncc_recv, nfc_recv);

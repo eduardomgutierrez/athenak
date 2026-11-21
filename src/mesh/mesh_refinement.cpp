@@ -111,7 +111,8 @@ MeshRefinement::MeshRefinement(Mesh *pm, ParameterInput *pin) :
     nfc_tosend += 1;
   }
   if (pm->pmb_pack->prad != nullptr) {
-    ncc_tosend += (pm->pmb_pack->prad->prgeo->nangles);
+    ncc_tosend += (pm->pmb_pack->prad->nspecies*pm->pmb_pack->prad->nfreq*
+                   pm->pmb_pack->prad->prgeo->nangles);
   }
   if (pm->pmb_pack->pradm1 != nullptr) {
     ncc_tosend += (pm->pmb_pack->pradm1->nvarstot);

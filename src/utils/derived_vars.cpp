@@ -53,6 +53,8 @@ void ComputeDerivedVariable(std::string name, int index, MeshBlockPack* pmbp,
 
     // Radiation
     int nang1 = pmbp->prad->prgeo->nangles - 1;
+    // i0 holds nspecies*nfreq groups of nangles rays; sum them all
+    int nsf = pmbp->prad->nspecies*pmbp->prad->nfreq;
     auto nh_c_ = pmbp->prad->nh_c;
     auto tet_c_ = pmbp->prad->tet_c;
     auto tetcov_c_ = pmbp->prad->tetcov_c;
@@ -93,7 +95,11 @@ void ComputeDerivedVariable(std::string name, int index, MeshBlockPack* pmbp,
           n_0   += tetcov_c_(m,d,0,k,j,i)*nh_c_.d_view(n,d);
         }
         Real nrm = adm_ ? sqg_(m,k,j,i) : n0*n_0;
-        dvars(m,index,k,j,i) += (nmun1*nmun2*(i0_(m,n,k,j,i)/nrm)*domega.d_view(n));
+        Real isum = 0.0;
+        for (int sf=0; sf<nsf; ++sf) {
+          isum += i0_(m,sf*(nang1+1)+n,k,j,i);
+        }
+        dvars(m,index,k,j,i) += (nmun1*nmun2*(isum/nrm)*domega.d_view(n));
       }
     });
   }
