@@ -421,7 +421,7 @@ TaskStatus Radiation::CalcOpacityNurates_(Driver *pdrive, int stage) {
   auto &tc = tetcov_c;
   auto &norm_to_tet_ = norm_to_tet;
   // geometry = adm: i0 is sqrt(gamma) I and the metric is the cached ADM one
-  const bool adm_ = use_adm_geometry;
+  bool adm_ = use_adm_geometry;
   auto &sqg_ = sqrt_detg_c;
   auto &adm_alpha_c_ = adm_alpha_c;
   auto &adm_g_dd_c_ = adm_g_dd_c;

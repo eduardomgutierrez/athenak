@@ -1123,7 +1123,7 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     auto i0_ = pm->pmb_pack->prad->i0;
     auto norm_to_tet_ = pm->pmb_pack->prad->norm_to_tet;
     // geometry = adm: i0 is sqrt(gamma) I, the metric is the cached ADM one
-    const bool adm_ = pm->pmb_pack->prad->use_adm_geometry;
+    bool adm_ = pm->pmb_pack->prad->use_adm_geometry;
     auto sqg_ = pm->pmb_pack->prad->sqrt_detg_c;
     auto adm_g_dd_c_ = pm->pmb_pack->prad->adm_g_dd_c;
 
@@ -1424,6 +1424,52 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
   // energy density units (MeV/fm^3) on output. This keeps every dimensional
   // quantity here in the same (nuclear) system and makes <e> = J/n come out in
   // MeV rather than in a mixed code/nuclear hybrid.
+  // Boltzmann radiation per species: E = sum i0 dOmega and N = sum i0/e_mid dOmega over
+  // groups and angles.  With geometry = adm i0 = sqrt(gamma) I, so these are the
+  // densitised Eulerian sqrt(gamma) E (code units) and sqrt(gamma) N, the quantities
+  // rad_m1_E and rad_m1_N hold; N is in fm^-3 on the nurates grid (e_mid in MeV, the
+  // convention of the Ye coupling).  With geometry = cks they are n^0 n_0-weighted.
+  if (name.compare("nu_E") == 0 || name.compare("nu_N") == 0) {
+    auto *prad = pm->pmb_pack->prad;
+    const bool number = (name.compare("nu_N") == 0);
+    int nsp = prad->nspecies, nfrq = prad->nfreq, nang = prad->prgeo->nangles;
+    Kokkos::realloc(derived_var, nmb_alloc, nsp, n3, n2, n1);
+    auto dv = derived_var;
+    auto i0_ = prad->i0;
+    auto domega = prad->prgeo->solid_angles;
+    DvceArray1D<Real> wbin("nu_wbin", nfrq);
+    auto wbin_h = Kokkos::create_mirror_view(wbin);
+    auto fg = Kokkos::create_mirror_view_and_copy(HostMemSpace(), prad->freq_grid);
+    for (int f = 0; f < nfrq; ++f) {
+      Real w = 1.0;
+      if (number && prad->multi_freq && nfrq > 1) {
+        Real lo = fg(f);
+        Real hi = (f < nfrq-1) ? fg(f+1) : fg(f)*fg(f)/fg(f-1);
+#if ENABLE_NURATES
+        w = prad->nurates_code_edens_to_eos/sqrt(lo*hi);
+#else
+        w = 1.0/sqrt(lo*hi);
+#endif
+      }
+      wbin_h(f) = w;
+    }
+    Kokkos::deep_copy(wbin, wbin_h);
+    par_for("nu_E_N", DevExeSpace(), 0, (nmb-1), 0, (n3-1), 0, (n2-1), 0, (n1-1),
+    KOKKOS_LAMBDA(int m, int k, int j, int i) {
+      for (int isp = 0; isp < nsp; ++isp) {
+        Real sum = 0.0;
+        for (int f = 0; f < nfrq; ++f) {
+          Real sf = 0.0;
+          for (int n = 0; n < nang; ++n) {
+            sf += i0_(m, (isp*nfrq + f)*nang + n, k, j, i)*domega.d_view(n);
+          }
+          sum += wbin(f)*sf;
+        }
+        dv(m, isp, k, j, i) = sum;
+      }
+    });
+  }
+
   if (name.compare("rad_m1_J") == 0 ||
       name.compare("rad_m1_H") == 0 ||
       name.compare("rad_m1_n") == 0 ||

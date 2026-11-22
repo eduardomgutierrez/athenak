@@ -60,7 +60,7 @@ TaskStatus Radiation::NewTimeStep(Driver *pdriver, int stage) {
   // geometry = adm: coordinate speeds |alpha s^i - beta^i| can exceed 1, the angular
   // drift is already per coordinate time, and the redshift d ln(nu)/dt limits the step
   // through the per-angle energy source or, on a log grid of ratio r, the frequency flux
-  const bool adm_ = use_adm_geometry;
+  bool adm_ = use_adm_geometry;
   auto &t1d1 = tet_d1_x1f;
   auto &t2d2 = tet_d2_x2f;
   auto &t3d3 = tet_d3_x3f;

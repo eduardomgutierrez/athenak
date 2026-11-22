@@ -384,11 +384,14 @@ void Radiation::SetADMTetrad() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void Radiation::PrepareADMGeometry()
-//! \brief Refresh the ADM fields (analytic backgrounds only) and the geometry built
-//!        from them.  Called after initial data, restarts and mesh refinement.
+//! \brief Rebuild the geometry from the current ADM fields.  Called after initial data,
+//!        restarts and mesh refinement, when those fields are final.  A time-dependent
+//!        analytic metric is re-evaluated first; a stationary one is not, because its
+//!        callback may only be valid while the problem generator runs (dyngr_tov keeps
+//!        its TOV solution only for dynamic or adaptive runs).
 
 void Radiation::PrepareADMGeometry() {
-  if (use_adm_geometry && pmy_pack->pz4c == nullptr) {
+  if (use_adm_geometry && pmy_pack->pz4c == nullptr && pmy_pack->padm->is_dynamic) {
     pmy_pack->padm->SetADMVariables(pmy_pack);
   }
   SetOrthonormalTetrad();

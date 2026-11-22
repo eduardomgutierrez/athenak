@@ -48,7 +48,7 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
   auto &i0_ = i0;
   auto &nh_c_ = nh_c;
   auto &tet_c_ = tet_c;
-  const bool adm_ = use_adm_geometry;
+  bool adm_ = use_adm_geometry;
   auto &sqg_ = sqrt_detg_c;
 
   //--------------------------------------------------------------------------------------
@@ -522,8 +522,8 @@ void Radiation::NeutrinoFreqFluxes() {
   auto &tet_c_ = tet_c;
   auto &nnu_coeff_ = nnu_coeff;
   auto &adm_geom_rate_ = adm_geom_rate;
-  const bool adm_ = use_adm_geometry;
-  const bool plm_ = (freq_flux_order == 2);
+  bool adm_ = use_adm_geometry;
+  bool plm_ = (freq_flux_order == 2);
   if (!angular_fluxes) Kokkos::deep_copy(divfa_, 0);
 
   par_for("rflux_freq_nu",DevExeSpace(),0,nmb1,0,nsp_ang1,ks,ke,js,je,is,ie,

@@ -180,7 +180,7 @@ void SingleZoneImpl(Mesh *pmesh, ParameterInput *pin, const bool restart) {
   auto &tet_c = pmbp->prad->tet_c;
   auto &tetcov_c = pmbp->prad->tetcov_c;
   // geometry = adm stores sqrt(gamma) I rather than n^0 n_0 I
-  const bool adm_geom = pmbp->prad->use_adm_geometry;
+  bool adm_geom = pmbp->prad->use_adm_geometry;
   auto &sqrt_detg_c = pmbp->prad->sqrt_detg_c;
 #if ENABLE_NURATES
   auto &freq_grid = pmbp->prad->freq_grid;

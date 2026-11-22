@@ -61,7 +61,7 @@ void ComputeDerivedVariable(std::string name, int index, MeshBlockPack* pmbp,
     auto domega = pmbp->prad->prgeo->solid_angles;
     auto i0_ = pmbp->prad->i0;
     // geometry = adm stores sqrt(gamma) I rather than n^0 n_0 I
-    const bool adm_ = pmbp->prad->use_adm_geometry;
+    bool adm_ = pmbp->prad->use_adm_geometry;
     auto sqg_ = pmbp->prad->sqrt_detg_c;
 
     par_for("moments",DevExeSpace(),0,(nmb-1),ks,ke,js,je,is,ie,

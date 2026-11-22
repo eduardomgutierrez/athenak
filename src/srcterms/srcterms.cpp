@@ -336,7 +336,7 @@ void SourceTerms::BeamSource(DvceArray5D<Real> &i0, const Real bdt) {
   auto &nh_c_ = pmy_pack->prad->nh_c;
   auto &tet_c_ = pmy_pack->prad->tet_c;
   // geometry = adm stores sqrt(gamma) I rather than n^0 n_0 I
-  const bool adm_ = pmy_pack->prad->use_adm_geometry;
+  bool adm_ = pmy_pack->prad->use_adm_geometry;
   auto &sqg_ = pmy_pack->prad->sqrt_detg_c;
 
   par_for("rad_beam",DevExeSpace(),0,nmb1,ks,ke,js,je,is,ie,

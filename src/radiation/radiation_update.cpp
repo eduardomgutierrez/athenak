@@ -61,9 +61,9 @@ TaskStatus Radiation::RKUpdate(Driver *pdriver, int stage) {
 
   // geometry = adm: U = sqrt(gamma) I and the per-angle energy source alpha K_ss - s.da,
   // unless the neutrino frequency flux carries it (NeutrinoFreqFluxes)
-  const bool adm_ = use_adm_geometry;
-  const bool adm_src_ = use_adm_geometry && adm_metric_source &&
-                        !(freq_fluxes && use_nurates);
+  bool adm_ = use_adm_geometry;
+  bool adm_src_ = use_adm_geometry && adm_metric_source &&
+                  !(freq_fluxes && use_nurates);
   auto &adm_geom_rate_ = adm_geom_rate;
 
   auto &excise = pmy_pack->pcoord->coord_data.bh_excise;

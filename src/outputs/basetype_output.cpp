@@ -207,6 +207,13 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
        << " constructed, or corresponding Hydro or MHD object missing" << std::endl;
     exit(EXIT_FAILURE);
   }
+  if ((ivar==179 || ivar==180) && (pm->pmb_pack->prad == nullptr)) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+       << "Output of nu_E/nu_N requested in <output> block '"
+       << out_params.block_name << "' but no Radiation object has been constructed."
+       << std::endl;
+    exit(EXIT_FAILURE);
+  }
   if ((ivar>=176) && (ivar<179) && (!pm->pmb_pack->prad->multi_freq)) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
        << "Output of Multi-Frequency Radiation moments requested in <output> block '"
@@ -887,6 +894,18 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
     for (int nuidx = 0; nuidx < pm->pmb_pack->pradm1->nspecies; ++nuidx) {
       outvars.emplace_back("scat_1:" + std::to_string(nuidx), nuidx,
                            &(pm->pmb_pack->pradm1->scat_1));
+    }
+  }
+
+  // Boltzmann radiation energy and number per species (see ComputeDerivedVariable)
+  if (out_params.variable.compare("nu_E") == 0 ||
+      out_params.variable.compare("nu_N") == 0) {
+    int nspec = pm->pmb_pack->prad->nspecies;
+    std::string lab = (out_params.variable.compare("nu_E") == 0) ? "E:" : "N:";
+    out_params.contains_derived = true;
+    out_params.n_derived += nspec;
+    for (int isp = 0; isp < nspec; ++isp) {
+      outvars.emplace_back(lab + std::to_string(isp), isp, &(derived_var));
     }
   }
 

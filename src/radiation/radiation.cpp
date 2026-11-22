@@ -20,6 +20,7 @@
 #include "mhd/mhd.hpp"
 #include "srcterms/srcterms.hpp"
 #include "bvals/bvals.hpp"
+#include "coordinates/adm.hpp"
 #include "coordinates/coordinates.hpp"
 #include "geodesic-grid/geodesic_grid.hpp"
 #include "units/units.hpp"
@@ -411,6 +412,16 @@ Radiation::Radiation(MeshBlockPack *ppack, ParameterInput *pin) :
               << "' not implemented; use 'adm' or 'cks'." << std::endl;
     std::exit(EXIT_FAILURE);
   }
+  // Radiation BCs implement outflow (also used for diode and vacuum), inflow, periodic
+  // and user; a reflecting face would need the rays mirrored and is left unfilled.
+  for (int f=0; f<6; ++f) {
+    if (pmy_pack->pmesh->mesh_bcs[f] == BoundaryFlag::reflect) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "<radiation> does not support reflecting boundaries; "
+                << "use the full domain" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   // With <adm> the radiation tasks are queued only by DynGRMHD (QueueDynGRMHDTasks);
   // without it MeshBlockPack assembles none and the field would silently never evolve.
   if (pin->DoesBlockExist("adm") && pmy_pack->pdyngr == nullptr) {
@@ -500,8 +511,11 @@ Radiation::Radiation(MeshBlockPack *ppack, ParameterInput *pin) :
   }
   }
   // With Z4c the ADM fields are not set yet; Driver::InitBoundaryValuesAndPrimitives
-  // rebuilds the geometry once they are.
+  // rebuilds the geometry once they are.  An analytic background is evaluated now (its
+  // default callback, before any problem generator replaces it), so a problem generator
+  // that reads the tetrad sees a valid one.
   if (use_adm_geometry) {
+    if (pmy_pack->pz4c == nullptr) pmy_pack->padm->SetADMVariables(pmy_pack);
     PrepareADMGeometry();
   } else {
     SetOrthonormalTetrad();

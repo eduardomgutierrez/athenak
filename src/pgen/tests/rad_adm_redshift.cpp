@@ -204,7 +204,7 @@ void ProblemGenerator::RadiationADMRedshift(ParameterInput *pin, const bool rest
   auto &tet_c = prad->tet_c;
   auto &tetcov_c = prad->tetcov_c;
   auto &sqg = prad->sqrt_detg_c;
-  const bool adm_geom = prad->use_adm_geometry;
+  bool adm_geom = prad->use_adm_geometry;
   auto &size = pmbp->pmb->mb_size;
   int is = indcs.is, js = indcs.js, ks = indcs.ks;
   par_for("adm_redshift_rad", DevExeSpace(), 0, nmb-1, 0, n3-1, 0, n2-1, 0, n1-1,

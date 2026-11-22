@@ -422,7 +422,7 @@ TaskStatus Radiation::MultiFreqRadFluidCouplingNurates(Driver *pdriver, int stag
   auto &nu_tet = freq_grid;
   // geometry = adm: i0 is sqrt(gamma) I on the Eulerian tetrad (n^0 = 1/alpha), and the
   // Valencia increments are the densitised moment changes themselves
-  const bool adm_ = use_adm_geometry;
+  bool adm_ = use_adm_geometry;
   auto &sqg_ = sqrt_detg_c;
   auto &adm_alpha_c_ = adm_alpha_c;
   auto &adm_beta_u_c_ = adm_beta_u_c;

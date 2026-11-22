@@ -81,6 +81,9 @@ void BCHelperRadiation(MeshBlockPack *ppack, DualArray2D<Real> i_in, DvceArray5D
     KOKKOS_LAMBDA(int m, int n, int k, int j) {
       // apply physical boundaries to inner_x1
       switch (mb_bcs.d_view(m,BoundaryFace::inner_x1)) {
+        // the fluid's one-way boundaries are open boundaries for radiation too
+        case BoundaryFlag::diode:
+        case BoundaryFlag::vacuum:
         case BoundaryFlag::outflow:
           for (int i=0; i<ng; ++i) {
             i0(m,n,k,j,is-i-1) = i0(m,n,k,j,is);
@@ -97,6 +100,9 @@ void BCHelperRadiation(MeshBlockPack *ppack, DualArray2D<Real> i_in, DvceArray5D
 
       // apply physical boundaries to outer_x1
       switch (mb_bcs.d_view(m,BoundaryFace::outer_x1)) {
+        // the fluid's one-way boundaries are open boundaries for radiation too
+        case BoundaryFlag::diode:
+        case BoundaryFlag::vacuum:
         case BoundaryFlag::outflow:
           for (int i=0; i<ng; ++i) {
             i0(m,n,k,j,ie+i+1) = i0(m,n,k,j,ie);
@@ -120,6 +126,9 @@ void BCHelperRadiation(MeshBlockPack *ppack, DualArray2D<Real> i_in, DvceArray5D
     KOKKOS_LAMBDA(int m, int n, int k, int i) {
       // apply physical boundaries to inner_x2
       switch (mb_bcs.d_view(m,BoundaryFace::inner_x2)) {
+        // the fluid's one-way boundaries are open boundaries for radiation too
+        case BoundaryFlag::diode:
+        case BoundaryFlag::vacuum:
         case BoundaryFlag::outflow:
           for (int j=0; j<ng; ++j) {
             i0(m,n,k,js-j-1,i) = i0(m,n,k,js,i);
@@ -136,6 +145,9 @@ void BCHelperRadiation(MeshBlockPack *ppack, DualArray2D<Real> i_in, DvceArray5D
 
       // apply physical boundaries to outer_x2
       switch (mb_bcs.d_view(m,BoundaryFace::outer_x2)) {
+        // the fluid's one-way boundaries are open boundaries for radiation too
+        case BoundaryFlag::diode:
+        case BoundaryFlag::vacuum:
         case BoundaryFlag::outflow:
           for (int j=0; j<ng; ++j) {
             i0(m,n,k,je+j+1,i) = i0(m,n,k,je,i);
@@ -159,6 +171,9 @@ void BCHelperRadiation(MeshBlockPack *ppack, DualArray2D<Real> i_in, DvceArray5D
   KOKKOS_LAMBDA(int m, int n, int j, int i) {
     // apply physical boundaries to inner_x3
     switch (mb_bcs.d_view(m,BoundaryFace::inner_x3)) {
+      // the fluid's one-way boundaries are open boundaries for radiation too
+      case BoundaryFlag::diode:
+      case BoundaryFlag::vacuum:
       case BoundaryFlag::outflow:
         for (int k=0; k<ng; ++k) {
           i0(m,n,ks-k-1,j,i) = i0(m,n,ks,j,i);
@@ -175,6 +190,9 @@ void BCHelperRadiation(MeshBlockPack *ppack, DualArray2D<Real> i_in, DvceArray5D
 
     // apply physical boundaries to outer_x3
     switch (mb_bcs.d_view(m,BoundaryFace::outer_x3)) {
+      // the fluid's one-way boundaries are open boundaries for radiation too
+      case BoundaryFlag::diode:
+      case BoundaryFlag::vacuum:
       case BoundaryFlag::outflow:
         for (int k=0; k<ng; ++k) {
           i0(m,n,ke+k+1,j,i) = i0(m,n,ke,j,i);
