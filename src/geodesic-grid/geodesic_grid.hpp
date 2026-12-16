@@ -29,6 +29,9 @@ class GeodesicGrid {
   DualArray2D<Real> polar_pos;            // polar coordinates at face center
   DualArray3D<Real> polar_pos_mid;        // polar coordinates at face edges
   DualArray3D<Real> unit_flux;            // angular unit vectors computed at face edges
+  // the same edge direction as a Cartesian unit tangent at the edge midpoint, pointing
+  // away from the angle centre (no polar-axis singularity)
+  DualArray3D<Real> unit_flux_cart;
 
   // functions
   void GridCartPosition(int n, Real& x, Real& y, Real& z);

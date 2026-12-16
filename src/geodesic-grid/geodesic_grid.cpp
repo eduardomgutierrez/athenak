@@ -8,6 +8,7 @@
 
 // C/C++ headers
 #include <float.h>
+#include <cstdlib>
 #include <iostream>
 
 // AthenaK headers
@@ -28,6 +29,7 @@ GeodesicGrid::GeodesicGrid(int nlev, bool rotate, bool fluxes) :
     polar_pos("polar_pos",1,1),
     polar_pos_mid("polar_pos_mid",1,1,1),
     unit_flux("unit_flux",1,1,1),
+    unit_flux_cart("unit_flux_cart",1,1,1),
     nlevel(nlev),
     rotate_geo(rotate),
     geo_fluxes(fluxes),
@@ -312,6 +314,60 @@ GeodesicGrid::GeodesicGrid(int nlev, bool rotate, bool fluxes) :
                                                                               nupsi);
         }
       }
+      // Cartesian unit tangent of the great circle from the angle centre v through the
+      // edge midpoint f, taken at f and pointing away from v: ((v.f) f - v)/|...|.  This
+      // is unit_zeta e_zeta + sin(zeta) unit_psi e_psi without the coordinate pole, so
+      // the angular speed elldot.t stays finite for edges on the z axis (where the polar
+      // form divides by sin(zeta) = 0).  Antisymmetrised across each shared edge, as
+      // unit_flux is, so the angular flux stays conservative.
+      Kokkos::realloc(unit_flux_cart, nangles, 6, 3);
+      for (int n=0; n<nangles; ++n) {
+        Real v[3];
+        GridCartPosition(n,v[0],v[1],v[2]);
+        for (int nb=0; nb<numn.h_view(n); ++nb) {
+          Real f[3];
+          GridCartPositionMid(n,ind_neighbors.h_view(n,nb),f[0],f[1],f[2]);
+          Real vf = v[0]*f[0] + v[1]*f[1] + v[2]*f[2];
+          Real tt[3], norm = 0.0;
+          for (int d=0; d<3; ++d) { tt[d] = vf*f[d] - v[d]; norm += SQR(tt[d]); }
+          norm = sqrt(norm);
+          for (int d=0; d<3; ++d) unit_flux_cart.h_view(n,nb,d) = tt[d]/norm;
+        }
+      }
+      for (int n=0; n<nangles; ++n) {
+        for (int nb=0; nb<numn.h_view(n); ++nb) {
+          int n2 = indn.h_view(n,nb), nb2 = indne.h_view(n,nb);
+          if (n2 < n) continue;
+          for (int d=0; d<3; ++d) {
+            Real avg = 0.5*(unit_flux_cart.h_view(n,nb,d) - unit_flux_cart.h_view(n2,nb2,d));
+            unit_flux_cart.h_view(n,nb,d) = avg;
+            unit_flux_cart.h_view(n2,nb2,d) = -avg;
+          }
+        }
+      }
+      // consistency with the polar form wherever that one is regular
+      Real maxdiff = 0.0;
+      for (int n=0; n<nangles; ++n) {
+        for (int nb=0; nb<numn.h_view(n); ++nb) {
+          Real xm, ym, zm;
+          GridCartPositionMid(n,ind_neighbors.h_view(n,nb),xm,ym,zm);
+          if (fabs(zm) > 1.0 - 1.0e-6) continue;
+          Real zeta = acos(zm), psi = atan2(ym,xm);
+          Real ez[3] = {cos(zeta)*cos(psi), cos(zeta)*sin(psi), -sin(zeta)};
+          Real ep[3] = {-sin(psi), cos(psi), 0.0};
+          for (int d=0; d<3; ++d) {
+            Real tp = unit_flux.h_view(n,nb,0)*ez[d] +
+                      sin(zeta)*unit_flux.h_view(n,nb,1)*ep[d];
+            maxdiff = fmax(maxdiff, fabs(tp - unit_flux_cart.h_view(n,nb,d)));
+          }
+        }
+      }
+      if (maxdiff > 1.0e-8) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                  << std::endl << "GeodesicGrid: Cartesian and polar edge directions "
+                  << "disagree by " << maxdiff << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
     }
 
     // sync dual arrays
@@ -336,6 +392,8 @@ GeodesicGrid::GeodesicGrid(int nlev, bool rotate, bool fluxes) :
     if (geo_fluxes) {
       unit_flux.template modify<HostMemSpace>();
       unit_flux.template sync<DevExeSpace>();
+      unit_flux_cart.template modify<HostMemSpace>();
+      unit_flux_cart.template sync<DevExeSpace>();
     }
 
   } else if (nlevel==0) {  // one angle per octant

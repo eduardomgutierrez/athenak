@@ -249,7 +249,7 @@ void Radiation::SetADMTetrad() {
   }
 
   if (angular_fluxes) {
-    auto uflux = prgeo->unit_flux;
+    auto uflux = prgeo->unit_flux_cart;
     auto nh_f_ = nh_f;
     auto na_ = na;
     par_for("rad_adm_na",DevExeSpace(),0,(nmb-1),ks,ke,js,je,is,ie,
@@ -295,9 +295,10 @@ void Radiation::SetADMTetrad() {
         for (int nb=0; nb<num_neighbors_.d_view(n); ++nb) {
           Real ell[3] = {nh_f_.d_view(n,nb,1), nh_f_.d_view(n,nb,2),
                          nh_f_.d_view(n,nb,3)};
-          Real edge_flux[2] = {uflux.d_view(n,nb,0), uflux.d_view(n,nb,1)};
+          Real edge_t[3] = {uflux.d_view(n,nb,0), uflux.d_view(n,nb,1),
+                            uflux.d_view(n,nb,2)};
           na_(m,n,k,j,i,nb) =
-            ADMGeodesicAngularSpeedFromCoeffs(ell, edge_flux, triad, q0, q1, q2);
+            ADMGeodesicAngularSpeedFromCoeffs(ell, edge_t, triad, q0, q1, q2);
         }
       }
     });

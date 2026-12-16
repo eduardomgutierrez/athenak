@@ -73,6 +73,7 @@ class ProblemGenerator {
   void RadiationLinearWave(ParameterInput *pin, const bool restart);
   void RadiationBeam(ParameterInput *pin, const bool restart);
   void RadiationADMRedshift(ParameterInput *pin, const bool restart);
+  void RadiationSphere(ParameterInput *pin, const bool restart);
   void Z4cBoostedPuncture(ParameterInput *pin, const bool restart);
   void Z4cLinearWave(ParameterInput *pin, const bool restart);
   void RadiationM1BeamTest(ParameterInput *pin, const bool restart);

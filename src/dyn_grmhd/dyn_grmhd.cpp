@@ -312,11 +312,15 @@ void DynGRMHDPS<EOSPolicy, ErrorPolicy>::QueueDynGRMHDTasks() {
       pnr->QueueTask(&radiation::Radiation::RKUpdate, prad, Rad_ExplRK, "Rad_ExplRK",
             Task_Run, {Rad_RecvFlux});
     }
+    // <rad_srcterms> (beam) and user source terms, as on the non-ADM path right after
+    // the RK update; without this they were silently skipped with <adm>.
+    pnr->QueueTask(&radiation::Radiation::RadSrcTerms, prad, Rad_AddSrc, "Rad_AddSrc",
+            Task_Run, {Rad_ExplRK});
 
 #if ENABLE_NURATES
     if (prad->use_nurates) {
       pnr->QueueTask(&radiation::Radiation::CalcOpacityNurates, prad, Rad_CalcOpac,
-            "Rad_CalcOpac", Task_Run, {Rad_ExplRK, MHD_AddSrc});
+            "Rad_CalcOpac", Task_Run, {Rad_AddSrc, MHD_AddSrc});
       if (!prad->multi_freq) {
         pnr->QueueTask(&radiation::Radiation::RadFluidCoupling, prad, Rad_Coupl,
               "Rad_Coupl", Task_Run, {Rad_CalcOpac, MHD_AddSrc});
@@ -329,10 +333,10 @@ void DynGRMHDPS<EOSPolicy, ErrorPolicy>::QueueDynGRMHDTasks() {
     {
       if (!prad->multi_freq) {
         pnr->QueueTask(&radiation::Radiation::RadFluidCoupling, prad, Rad_Coupl,
-              "Rad_Coupl", Task_Run, {Rad_ExplRK, MHD_AddSrc});
+              "Rad_Coupl", Task_Run, {Rad_AddSrc, MHD_AddSrc});
       } else {
         pnr->QueueTask(&radiation::Radiation::MultiFreqRadFluidCoupling, prad, Rad_Coupl,
-              "Rad_Coupl", Task_Run, {Rad_ExplRK, MHD_AddSrc});
+              "Rad_Coupl", Task_Run, {Rad_AddSrc, MHD_AddSrc});
       }
     }
 

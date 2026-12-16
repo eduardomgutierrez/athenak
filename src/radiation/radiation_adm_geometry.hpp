@@ -224,7 +224,7 @@ void BuildADMGeodesicAngularCoeffs(const Real alpha, const Real beta[3],
 }
 
 KOKKOS_INLINE_FUNCTION
-Real ADMGeodesicAngularSpeedFromCoeffs(const Real ell[3], const Real unit_flux[2],
+Real ADMGeodesicAngularSpeedFromCoeffs(const Real ell[3], const Real edge_t[3],
                                        const Real triad[3][3],
                                        const Real q0[3], const Real q1[3][3],
                                        const Real q2[3][3][3]) {
@@ -252,10 +252,11 @@ Real ADMGeodesicAngularSpeedFromCoeffs(const Real ell[3], const Real unit_flux[2
     elldot[a] -= radial*ell[a];
   }
 
-  const Real sin2 = fmax(1.0 - SQR(ell2), 1.0e-300);
-  const Real theta_dot = -elldot[2]/sqrt(sin2);
-  const Real sin2_psi_dot = ell0*elldot[1] - ell1*elldot[0];
-  return theta_dot*unit_flux[0] + sin2_psi_dot*unit_flux[1];
+  // speed of the direction across the edge: the tangent velocity projected on the
+  // edge's Cartesian unit tangent (GeodesicGrid::unit_flux_cart).  Equal to the polar
+  // form theta_dot*unit_zeta + sin^2(theta) psi_dot*unit_psi, without its 1/sin(theta)
+  // pole on the z axis.
+  return elldot[0]*edge_t[0] + elldot[1]*edge_t[1] + elldot[2]*edge_t[2];
 }
 
 //----------------------------------------------------------------------------------------

@@ -412,8 +412,8 @@ Radiation::Radiation(MeshBlockPack *ppack, ParameterInput *pin) :
               << "' not implemented; use 'adm' or 'cks'." << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  // Radiation BCs implement outflow (also used for diode and vacuum), inflow, periodic
-  // and user; a reflecting face would need the rays mirrored and is left unfilled.
+  // Radiation BCs implement outflow, diode, vacuum, inflow, periodic and user; a
+  // reflecting face would need the rays mirrored and is not supported.
   for (int f=0; f<6; ++f) {
     if (pmy_pack->pmesh->mesh_bcs[f] == BoundaryFlag::reflect) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__

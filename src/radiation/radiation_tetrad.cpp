@@ -190,7 +190,7 @@ void Radiation::SetOrthonormalTetrad() {
 
   // Calculate n^angle
   if (angular_fluxes) {
-    auto uflux = prgeo->unit_flux;
+    auto uflux = prgeo->unit_flux_cart;
     auto nh_f_ = nh_f;
     auto na_ = na;
     par_for("na",DevExeSpace(),0,(nmb-1),0,(n3-1),0,(n2-1),0,(n1-1),
@@ -215,18 +215,23 @@ void Radiation::SetOrthonormalTetrad() {
       ComputeTetrad(x1v,x2v,x3v,flat,spin,glower,gupper,dgx,dgy,dgz,e,e_cov,omega);
       for (int n=0; n<=nang1; ++n) {
         for (int nb=0; nb<num_neighbors_.d_view(n); ++nb) {
-          Real iszetaf = 1.0/sqrt(1.0 - SQR(nh_f_.d_view(n,nb,3)));
-          Real na1 = 0.0; Real na2 = 0.0;
-          for (int q=0; q<4; ++q) {
-            for (int p=0; p<4; ++p) {
-              Real nhfqp = nh_f_.d_view(n,nb,q)*nh_f_.d_view(n,nb,p);
-              na1 += (nhfqp*(nh_f_.d_view(n,nb,0)*omega[3][q][p] -
-                             nh_f_.d_view(n,nb,3)*omega[0][q][p]));
-              na2 += (nhfqp*(nh_f_.d_view(n,nb,2)*omega[1][q][p] -
-                             nh_f_.d_view(n,nb,1)*omega[2][q][p]));
+          // V_a = n^q n^p (n^0 omega^a_qp - n^a omega^0_qp), and the direction's
+          // tangent velocity is -V_a; project it on the edge's Cartesian unit tangent.
+          // Same as the polar form (1/sin zeta) V_3 u_zeta + (n^2 V... ) u_psi, but
+          // without the 1/sin(zeta) pole for edges on the z axis.
+          Real na = 0.0;
+          for (int a=1; a<4; ++a) {
+            Real va = 0.0;
+            for (int q=0; q<4; ++q) {
+              for (int p=0; p<4; ++p) {
+                Real nhfqp = nh_f_.d_view(n,nb,q)*nh_f_.d_view(n,nb,p);
+                va += (nhfqp*(nh_f_.d_view(n,nb,0)*omega[a][q][p] -
+                              nh_f_.d_view(n,nb,a)*omega[0][q][p]));
+              }
             }
+            na -= va*uflux.d_view(n,nb,a-1);
           }
-          na_(m,n,k,j,i,nb) = iszetaf*na1*uflux.d_view(n,nb,0)+na2*uflux.d_view(n,nb,1);
+          na_(m,n,k,j,i,nb) = na;
         }
       }
     });

@@ -126,8 +126,12 @@ MeshRefinement::MeshRefinement(Mesh *pm, ParameterInput *pin) :
   if (pm->multi_d) ncells *= (pm->mb_indcs.nx2 + 2*pm->mb_indcs.ng);
   if (pm->three_d) ncells *= (pm->mb_indcs.nx3 + 2*pm->mb_indcs.ng);
   int ndata = nmb*(ncc_tosend + nfc_tosend)*ncells;
-  Kokkos::realloc(recv_data, ndata);
-  Kokkos::realloc(send_data, ndata);
+  // Only adaptive refinement redistributes MeshBlocks; with static refinement these
+  // would be two idle copies of every field (dominant for multi-group radiation).
+  if (pm->adaptive) {
+    Kokkos::realloc(recv_data, ndata);
+    Kokkos::realloc(send_data, ndata);
+  }
 #endif
 }
 
