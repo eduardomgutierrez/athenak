@@ -15,11 +15,14 @@
 //! \fn ProlongCC()
 //! \brief 2nd-order (piecewise-linear) prolongation operator for cell-centered variables
 
+// T = element type of the arrays (Real, or float for fp32 radiation storage); the
+// interpolation itself is done in Real.
+template <typename T>
 KOKKOS_INLINE_FUNCTION
 void ProlongCC(const int m, const int v, const int k, const int j, const int i,
                const int fk, const int fj, const int fi,
                const bool multi_d, const bool three_d,
-               const DvceArray5D<Real> &ca, const DvceArray5D<Real> &a) {
+               const DvceArray5D<T> &ca, const DvceArray5D<T> &a) {
   // calculate x1-gradient using the min-mod limiter
   Real dl = ca(m,v,k,j,i  ) - ca(m,v,k,j,i-1);
   Real dr = ca(m,v,k,j,i+1) - ca(m,v,k,j,i  );

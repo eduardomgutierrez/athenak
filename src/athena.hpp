@@ -35,6 +35,18 @@ using Real = double;
 
 #endif // SINGLE_PRECISION_ENABLED
 
+// Storage type of the Boltzmann radiation intensities and everything sized like them
+// (i0, i1, coarse_i0, iflx, divfa).  With RAD_FP32_ENABLED they are float while the rest
+// of the code stays Real: arithmetic on them is still done in Real (every read promotes),
+// only storage and communication are halved.
+#if RAD_FP32_ENABLED && !SINGLE_PRECISION_ENABLED
+using RadReal = float;
+#define RAD_REAL_IS_FLOAT 1
+#else
+using RadReal = Real;
+#define RAD_REAL_IS_FLOAT 0
+#endif
+
 class Coordinates;
 
 //----------------------------------------------------------------------------------------

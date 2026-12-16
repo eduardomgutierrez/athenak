@@ -32,6 +32,7 @@ endif()
 #------ default values for compile time options  -----------------------------------------
 
 option(Athena_SINGLE_PRECISION "Compile for single precision" OFF)
+option(Athena_RAD_FP32 "Store and communicate the Boltzmann radiation intensities in fp32" OFF)
 option(Athena_ENABLE_MPI "Compile with MPI parallelism enabled" OFF)
 option(Athena_ENABLE_OPENMP "Compile with OpenMP parallelism enabled" OFF)
 option(Athena_ENABLE_NURATES "Compile with bns_nurates enabled" OFF)
@@ -45,6 +46,13 @@ if (Athena_SINGLE_PRECISION)
   set(SINGLE_PRECISION_ENABLED 1)
 else()
   set(SINGLE_PRECISION_ENABLED 0)
+endif()
+
+# radiation-only fp32 storage macro (true/false)
+if (Athena_RAD_FP32)
+  set(RAD_FP32_ENABLED 1)
+else()
+  set(RAD_FP32_ENABLED 0)
 endif()
 
 # set MPI macro (true/false)

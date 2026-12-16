@@ -59,7 +59,7 @@ class SourceTerms {
   // functions
   void ApplySrcTerms(const DvceArray5D<Real> &w0, const EOS_Data &eos,
                      const Real bdt, DvceArray5D<Real> &u0);
-  void ApplySrcTerms(DvceArray5D<Real> &i0, const Real bdt);
+  void ApplySrcTerms(DvceArray5D<RadReal> &i0, const Real bdt);
   void ConstantAccel(const DvceArray5D<Real> &w0, const EOS_Data &eos,
                      const Real bdt, DvceArray5D<Real> &u0);
   void ISMCooling(const DvceArray5D<Real> &w0, const EOS_Data &eos,
@@ -68,7 +68,7 @@ class SourceTerms {
                   const Real bdt, DvceArray5D<Real> &u0);
   void SelfGravity(const DvceArray5D<Real> &w0, const EOS_Data &eos,
                    const Real bdt, DvceArray5D<Real> &u0);
-  void BeamSource(DvceArray5D<Real> &i0, const Real bdt);
+  void BeamSource(DvceArray5D<RadReal> &i0, const Real bdt);
   void NewTimeStep(const DvceArray5D<Real> &w0, const EOS_Data &eos);
 
  private:

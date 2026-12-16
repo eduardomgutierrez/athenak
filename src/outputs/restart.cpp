@@ -112,8 +112,21 @@ void RestartOutput::LoadOutputData(Mesh *pm) {
   }
   if (prad != nullptr) {
     Kokkos::realloc(outarray_rad, nmb, nrad, nout3, nout2, nout1);
+#if RAD_REAL_IS_FLOAT
+    {
+      // fp32 intensities: copy to the host and promote, so the file stays Real
+      auto i0_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(),
+                    Kokkos::subview(prad->i0, std::make_pair(0,nmb), Kokkos::ALL,
+                                    Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));
+      const std::size_t ntot = outarray_rad.size();
+      for (std::size_t e = 0; e < ntot; ++e) {
+        outarray_rad.data()[e] = static_cast<Real>(i0_h.data()[e]);
+      }
+    }
+#else
     Kokkos::deep_copy(outarray_rad, Kokkos::subview(prad->i0, std::make_pair(0,nmb),
                       Kokkos::ALL, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));
+#endif
   }
   if (pradm1 != nullptr) {
     Kokkos::realloc(outarray_radm1, nmb, nradm1, nout3, nout2, nout1);

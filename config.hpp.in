@@ -19,6 +19,9 @@
 // use single precision floating-point values (binary32)? default=0 (false; use binary64)
 #define SINGLE_PRECISION_ENABLED @SINGLE_PRECISION_ENABLED@
 
+// Boltzmann radiation intensities (i0, i1, coarse_i0, fluxes, divfa) stored in fp32
+#define RAD_FP32_ENABLED @RAD_FP32_ENABLED@
+
 // use MPI parallelization? default=0 (false)
 #define MPI_PARALLEL_ENABLED @MPI_PARALLEL_ENABLED@
 

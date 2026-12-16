@@ -45,8 +45,12 @@ TaskStatus MeshBoundaryValues::InitRecv(const int nvars) {
   bool no_errors = true;
   for (std::size_t i = 0; i < recv_var_msgs_.size(); ++i) {
     auto &msg = recv_var_msgs_[i];
-    int ierr = MPI_Irecv(rank_recvbuf_vars_.data() + msg.offset, msg.data_size,
-                     MPI_ATHENA_REAL, msg.rank, 1, comm_vars, &recv_var_reqs_[i]);
+    // fp32 objects (radiation with RAD_FP32_ENABLED) receive floats into the same
+    // Real-allocated buffer, at the same element offsets
+    void *rptr = fp32_bufs ? static_cast<void*>(BufPtr<float>(rank_recvbuf_vars_, msg.offset))
+                           : static_cast<void*>(rank_recvbuf_vars_.data() + msg.offset);
+    int ierr = MPI_Irecv(rptr, msg.data_size, BufMPIType(fp32_bufs), msg.rank, 1,
+                         comm_vars, &recv_var_reqs_[i]);
     if (ierr != MPI_SUCCESS) no_errors = false;
   }
   if (!(no_errors)) {

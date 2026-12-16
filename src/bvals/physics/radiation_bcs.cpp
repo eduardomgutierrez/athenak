@@ -13,7 +13,7 @@
 #include "mesh/mesh.hpp"
 #include "radiation/radiation.hpp"
 
-void BCHelperRadiation(MeshBlockPack *ppack, DualArray2D<Real> i_in, DvceArray5D<Real> i0,
+void BCHelperRadiation(MeshBlockPack *ppack, DualArray2D<Real> i_in, DvceArray5D<RadReal> i0,
               int is, int ie, int js, int je, int ks, int ke, int n1, int n2, int n3,
               bool coarse);
 
@@ -26,7 +26,7 @@ void BCHelperRadiation(MeshBlockPack *ppack, DualArray2D<Real> i_in, DvceArray5D
 //         coarse neighbor and a physical boundary -- which are filled by extrapolation
 //         from the coarse/fine interface ghosts -- read valid data.
 void MeshBoundaryValues::RadiationBCs(MeshBlockPack *ppack, DualArray2D<Real> i_in,
-                                      DvceArray5D<Real> i0) {
+                                      DvceArray5D<RadReal> i0) {
   auto &indcs = ppack->pmesh->mb_indcs;
   int &ng = indcs.ng;
 
@@ -50,7 +50,7 @@ void MeshBoundaryValues::RadiationBCs(MeshBlockPack *ppack, DualArray2D<Real> i_
 //  This must be done *before* prolongation so that the prolongation stencil has valid
 //  data in the coarse ghost zones that sit at a physical boundary.
 void MeshBoundaryValues::RadiationBCsCoarse(MeshBlockPack *ppack, DualArray2D<Real> i_in,
-                                            DvceArray5D<Real> coarse_i0) {
+                                            DvceArray5D<RadReal> coarse_i0) {
   auto &indcs = ppack->pmesh->mb_indcs;
   int &ng = indcs.ng;
 
@@ -87,7 +87,7 @@ void MeshBoundaryValues::RadiationBCsCoarse(MeshBlockPack *ppack, DualArray2D<Re
 //! tetrads on interior faces only, so edge/corner ghost rows would otherwise read
 //! unset values (and diode would silently degrade to a copy there).
 
-void BCHelperRadiation(MeshBlockPack *ppack, DualArray2D<Real> i_in, DvceArray5D<Real> i0,
+void BCHelperRadiation(MeshBlockPack *ppack, DualArray2D<Real> i_in, DvceArray5D<RadReal> i0,
               int is, int ie, int js, int je, int ks, int ke, int n1, int n2, int n3,
               bool coarse) {
   // loop over all MeshBlocks in this MeshBlockPack

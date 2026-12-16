@@ -26,7 +26,9 @@
 //! MeshBlocks. Buffer data are then sent (via MPI) or copied directly for periodic or
 //! block boundaries.
 
-TaskStatus MeshBoundaryValuesCC::PackAndSendFluxCC(DvceFaceFld5D<Real> &flx) {
+template <typename T>
+TaskStatus MeshBoundaryValuesCC::PackAndSendFluxCC(DvceFaceFld5D<T> &flx) {
+  CheckBufType<T>(fp32_bufs, __FILE__, __LINE__);
   // create local references for variables in kernel
   int nmb = pmy_pack->nmb_thispack;
   int nnghbr = pmy_pack->pmb->nnghbr;
@@ -94,10 +96,10 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxCC(DvceFaceFld5D<Real> &flx) {
           }
           // copy directly into recv buffer if MeshBlocks on same rank
           if (nghbr.d_view(m,n).rank == my_rank) {
-            rbuf[dn].flux(dm, (j-jl + nj*(k-kl + nk*v)) ) = rflx;
+            BufElem<T>(rbuf[dn].flux, dm, (j-jl + nj*(k-kl + nk*v)) ) = rflx;
           // else copy into send buffer for MPI communication below
           } else {
-            sbuf[n].flux(m, (j-jl + nj*(k-kl + nk*v)) ) = rflx;
+            BufElem<T>(sbuf[n].flux, m, (j-jl + nj*(k-kl + nk*v)) ) = rflx;
           }
         });
 
@@ -120,10 +122,10 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxCC(DvceFaceFld5D<Real> &flx) {
           }
           // copy directly into recv buffer if MeshBlocks on same rank
           if (nghbr.d_view(m,n).rank == my_rank) {
-            rbuf[dn].flux(dm, (i-il + ni*(k-kl + nk*v)) ) = rflx;
+            BufElem<T>(rbuf[dn].flux, dm, (i-il + ni*(k-kl + nk*v)) ) = rflx;
           // else copy into send buffer for MPI communication below
           } else {
-            sbuf[n].flux(m, (i-il + ni*(k-kl + nk*v)) ) = rflx;
+            BufElem<T>(sbuf[n].flux, m, (i-il + ni*(k-kl + nk*v)) ) = rflx;
           }
         });
 
@@ -141,10 +143,10 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxCC(DvceFaceFld5D<Real> &flx) {
                             flx.x3f(m,v,fk,fj+1,fi) + flx.x3f(m,v,fk,fj+1,fi+1));
           // copy directly into recv buffer if MeshBlocks on same rank
           if (nghbr.d_view(m,n).rank == my_rank) {
-            rbuf[dn].flux(dm, (i-il + ni*(j-jl + nj*v)) ) = rflx;
+            BufElem<T>(rbuf[dn].flux, dm, (i-il + ni*(j-jl + nj*v)) ) = rflx;
           // else copy into send buffer for MPI communication below
           } else {
-            sbuf[n].flux(m, (i-il + ni*(j-jl + nj*v)) ) = rflx;
+            BufElem<T>(sbuf[n].flux, m, (i-il + ni*(j-jl + nj*v)) ) = rflx;
           }
         });
       }
@@ -173,9 +175,9 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxCC(DvceFaceFld5D<Real> &flx) {
 
           // get ptr to send buffer for fluxes
           int data_size = nvar*(sendbuf[n].iflxc_ndat);
-          auto send_ptr = Kokkos::subview(sendbuf[n].flux, m, Kokkos::ALL);
 
-          int ierr = MPI_Isend(send_ptr.data(), data_size, MPI_ATHENA_REAL, drank, tag,
+          int ierr = MPI_Isend(BufRowPtr<T>(sendbuf[n].flux, m), data_size,
+                               BufMPIType(fp32_bufs), drank, tag,
                                comm_flux, &(sendbuf[n].flux_req[m]));
           if (ierr != MPI_SUCCESS) {no_errors=false;}
         }
@@ -196,7 +198,9 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxCC(DvceFaceFld5D<Real> &flx) {
 //! \fn void RecvBuffers()
 //! \brief Unpack boundary buffers for flux correction of CC variables.
 
-TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxCC(DvceFaceFld5D<Real> &flx) {
+template <typename T>
+TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxCC(DvceFaceFld5D<T> &flx) {
+  CheckBufType<T>(fp32_bufs, __FILE__, __LINE__);
   // create local references for variables in kernel
   int nmb = pmy_pack->nmb_thispack;
   int nnghbr = pmy_pack->pmb->nnghbr;
@@ -269,7 +273,7 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxCC(DvceFaceFld5D<Real> &flx) {
           int k = idx / nj;
           int j = (idx - k * nj) + jl;
           k += kl;
-          flx.x1f(m,v,k,j,il) = rbuf[n].flux(m,(j-jl + nj*(k-kl + nk*v)));
+          flx.x1f(m,v,k,j,il) = BufElem<T>(rbuf[n].flux, m,(j-jl + nj*(k-kl + nk*v)));
         });
       // x2faces
       } else if (n<16) {
@@ -277,7 +281,7 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxCC(DvceFaceFld5D<Real> &flx) {
           int k = idx / ni;
           int i = (idx - k * ni) + il;
           k += kl;
-          flx.x2f(m,v,k,jl,i) = rbuf[n].flux(m,(i-il + ni*(k-kl + nk*v)));
+          flx.x2f(m,v,k,jl,i) = BufElem<T>(rbuf[n].flux, m,(i-il + ni*(k-kl + nk*v)));
         });
       // x3faces
       } else if ((n>=24) && (n<32)) {
@@ -285,7 +289,7 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxCC(DvceFaceFld5D<Real> &flx) {
           int j = idx / ni;
           int i = (idx - j * ni) + il;
           j += jl;
-          flx.x3f(m,v,kl,j,i) = rbuf[n].flux(m,(i-il + ni*(j-jl + nj*v)));
+          flx.x3f(m,v,kl,j,i) = BufElem<T>(rbuf[n].flux, m,(i-il + ni*(j-jl + nj*v)));
         });
       }
     }  // end if-neighbor-exists block
@@ -329,7 +333,9 @@ TaskStatus MeshBoundaryValuesCC::InitFluxRecv(const int nvars) {
           auto recv_ptr = Kokkos::subview(recvbuf[n].flux, m, Kokkos::ALL);
 
           // Post non-blocking receive for this buffer on this MeshBlock
-          int ierr = MPI_Irecv(recv_ptr.data(), data_size, MPI_ATHENA_REAL, drank, tag,
+          void *rptr = fp32_bufs ? static_cast<void*>(BufRowPtr<float>(recvbuf[n].flux, m))
+                                 : static_cast<void*>(recv_ptr.data());
+          int ierr = MPI_Irecv(rptr, data_size, BufMPIType(fp32_bufs), drank, tag,
                                comm_flux, &(recvbuf[n].flux_req[m]));
           if (ierr != MPI_SUCCESS) {no_errors=false;}
         }
@@ -345,3 +351,14 @@ TaskStatus MeshBoundaryValuesCC::InitFluxRecv(const int nvars) {
 #endif
   return TaskStatus::complete;
 }
+
+//----------------------------------------------------------------------------------------
+// explicit instantiations: Real for every module, float for fp32 radiation storage
+
+template TaskStatus MeshBoundaryValuesCC::PackAndSendFluxCC<Real>(DvceFaceFld5D<Real> &);
+template TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxCC<Real>(DvceFaceFld5D<Real> &);
+#if RAD_REAL_IS_FLOAT
+template TaskStatus MeshBoundaryValuesCC::PackAndSendFluxCC<float>(DvceFaceFld5D<float> &);
+template TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxCC<float>(
+    DvceFaceFld5D<float> &);
+#endif

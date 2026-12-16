@@ -272,16 +272,18 @@ class Radiation {
   TaskStatus SetTmunu(Driver *d, int stage);
 
   // intensity arrays
-  DvceArray5D<Real> i0;         // intensities
-  DvceArray5D<Real> coarse_i0;  // intensities on 2x coarser grid (for SMR/AMR)
+  // RadReal = float with RAD_FP32_ENABLED (storage + communication only; all
+  // arithmetic promotes to Real), else Real
+  DvceArray5D<RadReal> i0;         // intensities
+  DvceArray5D<RadReal> coarse_i0;  // intensities on 2x coarser grid (for SMR/AMR)
 
   // Boundary communication buffers and functions for i
   MeshBoundaryValuesCC *pbval_i;
 
   // following only used for time-evolving flow
-  DvceArray5D<Real> i1;         // intensity at intermediate step
-  DvceFaceFld5D<Real> iflx;     // spatial fluxes on zone faces
-  DvceArray5D<Real> divfa;      // angular flux divergence + frequency flux divergence (if applicable)
+  DvceArray5D<RadReal> i1;         // intensity at intermediate step
+  DvceFaceFld5D<RadReal> iflx;     // spatial fluxes on zone faces
+  DvceArray5D<RadReal> divfa;      // angular flux divergence + frequency flux divergence (if applicable)
   DvceArray5D<bool> beam_mask;  // boolean mask used for beam source term
   Real dtnew;
 

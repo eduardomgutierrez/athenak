@@ -21,6 +21,9 @@ enum class BoundaryFlag {undef=-1,block, reflect, inflow, outflow, diode, user, 
                          mg_multipole};
 
 #include <algorithm>
+#include <cstdlib>
+#include <iostream>
+#include <type_traits>
 #include <vector>
 
 #include "athena.hpp"
@@ -126,6 +129,61 @@ struct RankPackedVarMessage {
   int data_size;
 };
 
+//----------------------------------------------------------------------------------------
+// Typed access to the (Real-allocated) communication buffers.  A MeshBoundaryValues object
+// whose variables are stored as T = float (the Boltzmann radiation with RAD_FP32_ENABLED)
+// packs them into the SAME buffers as floats: row m of a 2D buffer starts at element
+// m*stride(0) in Real units, i.e. at m*stride(0)*sizeof(Real)/sizeof(T) in T units, and a
+// row of ndat Reals holds up to that many T values, so no buffer needs resizing.  All
+// offsets and MPI counts keep their meaning (number of variables), only the element size
+// and MPI datatype change; for T = Real this is exactly the original indexing.
+
+template <typename T>
+KOKKOS_FORCEINLINE_FUNCTION T &BufElem(const DvceArray2D<Real> &b, const int m,
+                                       const int i) {
+  if constexpr (std::is_same<T, Real>::value) {
+    return b(m, i);
+  } else {
+    static_assert(sizeof(Real) % sizeof(T) == 0, "buffer element must divide Real");
+    constexpr std::size_t r = sizeof(Real)/sizeof(T);
+    return reinterpret_cast<T*>(b.data())[static_cast<std::size_t>(m)*b.stride(0)*r + i];
+  }
+}
+template <typename T>
+KOKKOS_FORCEINLINE_FUNCTION T &BufElem(const DvceArray1D<Real> &b, const int i) {
+  if constexpr (std::is_same<T, Real>::value) {
+    return b(i);
+  } else {
+    return reinterpret_cast<T*>(b.data())[i];
+  }
+}
+// host-side pointer to the start of row m of a 2D buffer / element i of a 1D buffer
+template <typename T>
+inline T *BufRowPtr(const DvceArray2D<Real> &b, const int m) {
+  constexpr std::size_t r = sizeof(Real)/sizeof(T);
+  return reinterpret_cast<T*>(b.data()) + static_cast<std::size_t>(m)*b.stride(0)*r;
+}
+template <typename T>
+inline T *BufPtr(const DvceArray1D<Real> &b, const int i) {
+  return reinterpret_cast<T*>(b.data()) + i;
+}
+// abort if an object's buffer mode does not match the element type it is asked to move
+template <typename T>
+inline void CheckBufType(const bool fp32_bufs, const char *file, const int line) {
+  if (fp32_bufs != !std::is_same<T, Real>::value) {
+    std::cout << "### FATAL ERROR in " << file << " at line " << line << std::endl
+              << "boundary buffers are " << (fp32_bufs ? "fp32" : "Real")
+              << " but the communicated array has a different element type" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+}
+#if MPI_PARALLEL_ENABLED
+// MPI datatype of the buffer elements of an object (fp32 buffers or Real)
+inline MPI_Datatype BufMPIType(const bool fp32) {
+  return fp32 ? MPI_FLOAT : MPI_ATHENA_REAL;
+}
+#endif
+
 // Forward declarations
 class MeshBlockPack;
 
@@ -145,6 +203,11 @@ class MeshBoundaryValues {
 
   // constant inflow states at each face, initialized in problem generator
   DualArray2D<Real> u_in, b_in, i_in;
+
+  // true when the variables communicated by this object are stored as float while Real
+  // is double (radiation with RAD_FP32_ENABLED): buffers then carry floats and MPI uses
+  // MPI_FLOAT.  Set by the owner right after construction, before any InitRecv.
+  bool fp32_bufs = false;
 
 #if MPI_PARALLEL_ENABLED
   // unique MPI communicators for each case (variables/fluxes)
@@ -189,9 +252,10 @@ class MeshBoundaryValues {
                             DvceArray5D<Real> coarse_u0);
   static void BFieldBCsCoarse(MeshBlockPack *pp, DualArray2D<Real> bin,
                               DvceFaceFld4D<Real> coarse_b0);
-  static void RadiationBCs(MeshBlockPack *pp,DualArray2D<Real> iin,DvceArray5D<Real> i0);
+  static void RadiationBCs(MeshBlockPack *pp,DualArray2D<Real> iin,
+                           DvceArray5D<RadReal> i0);
   static void RadiationBCsCoarse(MeshBlockPack *pp,DualArray2D<Real> iin,
-                                 DvceArray5D<Real> coarse_i0);
+                                 DvceArray5D<RadReal> coarse_i0);
   static void RadiationM1BCs(MeshBlockPack *pp,DualArray2D<Real> iin,DvceArray5D<Real> i0);
   static void RadiationM1BCsCoarse(MeshBlockPack *pp,DualArray2D<Real> iin,
                                    DvceArray5D<Real> coarse_i0);
@@ -224,17 +288,23 @@ class MeshBoundaryValuesCC : public MeshBoundaryValues {
   void InitRecvIndices(MeshBoundaryBuffer &b,int o1,int o2,int o3,int f1,int f2) override;
   TaskStatus InitFluxRecv(const int nvar) override;
 
-  // functions to communicate CC data
-  TaskStatus PackAndSendCC(DvceArray5D<Real> &a, DvceArray5D<Real> &ca);
-  TaskStatus RecvAndUnpackCC(DvceArray5D<Real> &a, DvceArray5D<Real> &ca);
+  // functions to communicate CC data (T = Real, or float for fp32 radiation storage;
+  // explicitly instantiated in bvals_cc.cpp / flux_correct_cc.cpp / prolongation.cpp)
+  template <typename T>
+  TaskStatus PackAndSendCC(DvceArray5D<T> &a, DvceArray5D<T> &ca);
+  template <typename T>
+  TaskStatus RecvAndUnpackCC(DvceArray5D<T> &a, DvceArray5D<T> &ca);
   // functions to communicate fluxes of CC data
-  TaskStatus PackAndSendFluxCC(DvceFaceFld5D<Real> &flx);
-  TaskStatus RecvAndUnpackFluxCC(DvceFaceFld5D<Real> &flx);
+  template <typename T>
+  TaskStatus PackAndSendFluxCC(DvceFaceFld5D<T> &flx);
+  template <typename T>
+  TaskStatus RecvAndUnpackFluxCC(DvceFaceFld5D<T> &flx);
 
   // functions to prolongate conserved and primitive CC variables
-  void FillCoarseInBndryCC(DvceArray5D<Real> &a, DvceArray5D<Real> &ca,
-       bool is_z4c=false);
-  void ProlongateCC(DvceArray5D<Real> &a, DvceArray5D<Real> &ca, bool is_z4c=false);
+  template <typename T>
+  void FillCoarseInBndryCC(DvceArray5D<T> &a, DvceArray5D<T> &ca, bool is_z4c=false);
+  template <typename T>
+  void ProlongateCC(DvceArray5D<T> &a, DvceArray5D<T> &ca, bool is_z4c=false);
   void ConsToPrimCoarseBndry(const DvceArray5D<Real> &cons, DvceArray5D<Real> &prim);
   void PrimToConsFineBndry(const DvceArray5D<Real> &prim, DvceArray5D<Real> &cons);
   void ConsToPrimCoarseBndry(const DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &b,

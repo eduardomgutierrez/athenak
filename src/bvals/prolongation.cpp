@@ -363,8 +363,8 @@ void ProlongFCInternalOwned(const int m, const int nnghbr, const int fk, const i
 //! by the prolongation interpolation stencil, data is restricted to coarse array in
 //! boundaries between MeshBlocks at the same level.
 
-void MeshBoundaryValuesCC::FillCoarseInBndryCC(DvceArray5D<Real> &a,
-                                               DvceArray5D<Real> &ca,
+template <typename T>
+void MeshBoundaryValuesCC::FillCoarseInBndryCC(DvceArray5D<T> &a, DvceArray5D<T> &ca,
                                                bool is_z4c) {
   // create local references for variables in kernel
   int nmb = pmy_pack->nmb_thispack;
@@ -445,6 +445,8 @@ void MeshBoundaryValuesCC::FillCoarseInBndryCC(DvceArray5D<Real> &a,
                 + a(m,v,finek+1,finej,  finei) + a(m,v,finek+1,finej,  finei+1)
                 + a(m,v,finek+1,finej+1,finei) + a(m,v,finek+1,finej+1,finei+1));
             } else {
+              // high-order (Z4c) restriction exists only for Real arrays
+              if constexpr (std::is_same<T, Real>::value) {
                 switch (indcs.ng) {
                   case 2: ca(m,v,k,j,i) = RestrictInterpolation<2>(m,v,finek,finej,finei,
                               nx1,nx2,nx3,a,restrict_2nd,restrict_4th,restrict_4th_edge);
@@ -453,6 +455,7 @@ void MeshBoundaryValuesCC::FillCoarseInBndryCC(DvceArray5D<Real> &a,
                               nx1,nx2,nx3,a,restrict_2nd,restrict_4th,restrict_4th_edge);
                           break;
                 }
+              }
             }
           }
         });
@@ -468,7 +471,8 @@ void MeshBoundaryValuesCC::FillCoarseInBndryCC(DvceArray5D<Real> &a,
 //! \brief Prolongate data at boundaries for cell-centered data.
 //! Code here is based on MeshRefinement::ProlongateCellCenteredValues() in C++ version
 
-void MeshBoundaryValuesCC::ProlongateCC(DvceArray5D<Real> &a, DvceArray5D<Real> &ca,
+template <typename T>
+void MeshBoundaryValuesCC::ProlongateCC(DvceArray5D<T> &a, DvceArray5D<T> &ca,
     bool is_z4c) {
   // create local references for variables in kernel
   int nmb = pmy_pack->nmb_thispack;
@@ -530,13 +534,16 @@ void MeshBoundaryValuesCC::ProlongateCC(DvceArray5D<Real> &a, DvceArray5D<Real> 
         if (!is_z4c) {
           ProlongCC(m,v,k,j,i,fk,fj,fi,multi_d,three_d,ca,a);
         } else {
-          switch (indcs.ng) {
-            case 2: HighOrderProlongCC<2>(m,v,k,j,i,fk,fj,fi,nx1,nx2,nx3,
-                                          ca,a,prolong_2nd);
-                    break;
-            case 4: HighOrderProlongCC<4>(m,v,k,j,i,fk,fj,fi,nx1,nx2,nx3,
-                                          ca,a,prolong_4th);
-                    break;
+          // high-order (Z4c) prolongation exists only for Real arrays
+          if constexpr (std::is_same<T, Real>::value) {
+            switch (indcs.ng) {
+              case 2: HighOrderProlongCC<2>(m,v,k,j,i,fk,fj,fi,nx1,nx2,nx3,
+                                            ca,a,prolong_2nd);
+                      break;
+              case 4: HighOrderProlongCC<4>(m,v,k,j,i,fk,fj,fi,nx1,nx2,nx3,
+                                            ca,a,prolong_4th);
+                      break;
+            }
           }
         }
       });
@@ -783,3 +790,17 @@ void MeshBoundaryValuesFC::ProlongateFC(DvceFaceFld4D<Real> &b, DvceFaceFld4D<Re
 
   return;
 }
+
+//----------------------------------------------------------------------------------------
+// explicit instantiations: Real for every module, float for fp32 radiation storage
+
+template void MeshBoundaryValuesCC::FillCoarseInBndryCC<Real>(DvceArray5D<Real> &,
+                                                              DvceArray5D<Real> &, bool);
+template void MeshBoundaryValuesCC::ProlongateCC<Real>(DvceArray5D<Real> &,
+                                                       DvceArray5D<Real> &, bool);
+#if RAD_REAL_IS_FLOAT
+template void MeshBoundaryValuesCC::FillCoarseInBndryCC<float>(DvceArray5D<float> &,
+                                                               DvceArray5D<float> &, bool);
+template void MeshBoundaryValuesCC::ProlongateCC<float>(DvceArray5D<float> &,
+                                                        DvceArray5D<float> &, bool);
+#endif

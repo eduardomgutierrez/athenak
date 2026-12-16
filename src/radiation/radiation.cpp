@@ -544,7 +544,13 @@ Radiation::Radiation(MeshBlockPack *ppack, ParameterInput *pin) :
 
   // allocate boundary buffers for conserved (cell-centered) variables
   pbval_i = new MeshBoundaryValuesCC(ppack, pin, false);
+  // with RAD_FP32_ENABLED the intensities are float: pack and send them as floats
+  pbval_i->fp32_bufs = !std::is_same<RadReal, Real>::value;
   pbval_i->InitializeBuffers(nspecies*nfreq*prgeo->nangles);
+  if (global_variable::my_rank == 0 && pbval_i->fp32_bufs) {
+    std::cout << "Radiation: intensities stored and communicated in fp32 "
+              << "(RAD_FP32_ENABLED)" << std::endl;
+  }
 
   // for time-evolving problems, continue to construct methods, allocate arrays
   if (evolution_t.compare("stationary") != 0) {

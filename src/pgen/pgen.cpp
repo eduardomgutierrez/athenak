@@ -511,8 +511,21 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
         myoffset += data_size;
       }
     }
+#if RAD_REAL_IS_FLOAT
+    {
+      // the file holds Real; fp32 intensities are rounded on the host, then copied
+      HostArray5D<RadReal> i0_h("i0_rst", nmb, nrad, nout3, nout2, nout1);
+      const std::size_t ntot = i0_h.size();
+      for (std::size_t e = 0; e < ntot; ++e) {
+        i0_h.data()[e] = static_cast<RadReal>(ccin.data()[e]);
+      }
+      Kokkos::deep_copy(Kokkos::subview(prad->i0, std::make_pair(0,nmb), Kokkos::ALL,
+                        Kokkos::ALL, Kokkos::ALL, Kokkos::ALL), i0_h);
+    }
+#else
     Kokkos::deep_copy(Kokkos::subview(prad->i0, std::make_pair(0,nmb), Kokkos::ALL,
                       Kokkos::ALL, Kokkos::ALL, Kokkos::ALL), ccin);
+#endif
     offset_myrank += nout1*nout2*nout3*nrad*sizeof(Real);   // radiation i0
     myoffset = offset_myrank;
   }

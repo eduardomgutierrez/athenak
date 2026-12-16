@@ -39,8 +39,9 @@ MeshBoundaryValuesCC::MeshBoundaryValuesCC(MeshBlockPack *pp, ParameterInput *pi
 //! Input arrays must be 5D Kokkos View dimensioned (nmb, nvar, nx3, nx2, nx1)
 //! 5D Kokkos View of coarsened (restricted) array data also required with SMR/AMR
 
-TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<Real> &a,
-                                               DvceArray5D<Real> &ca) {
+template <typename T>
+TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<T> &a, DvceArray5D<T> &ca) {
+  CheckBufType<T>(fp32_bufs, __FILE__, __LINE__);
   // create local references for variables in kernel
   int nmb = pmy_pack->nmb_thispack;
   int nnghbr = pmy_pack->pmb->nnghbr;
@@ -124,13 +125,13 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<Real> &a,
           if (nghbr.d_view(m,n).lev >= mblev.d_view(m)) {
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              rbuf[dn].vars(dm, (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = a(m,v,k,j,i);
+              BufElem<T>(rbuf[dn].vars, dm, (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = a(m,v,k,j,i);
             });
           // if neighbor is at coarser level, load data from coarse_u0
           } else {
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              rbuf[dn].vars(dm, (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = ca(m,v,k,j,i);
+              BufElem<T>(rbuf[dn].vars, dm, (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = ca(m,v,k,j,i);
             });
           }
 
@@ -144,12 +145,12 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<Real> &a,
           if (nghbr.d_view(m,n).lev >= mblev.d_view(m)) {
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              aggsbuf(base + (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = a(m,v,k,j,i);
+              BufElem<T>(aggsbuf, base + (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = a(m,v,k,j,i);
             });
           } else {
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              aggsbuf(base + (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = ca(m,v,k,j,i);
+              BufElem<T>(aggsbuf, base + (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = ca(m,v,k,j,i);
             });
           }
 #else
@@ -157,13 +158,13 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<Real> &a,
           if (nghbr.d_view(m,n).lev >= mblev.d_view(m)) {
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              sbuf[n].vars(m, (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = a(m,v,k,j,i);
+              BufElem<T>(sbuf[n].vars, m, (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = a(m,v,k,j,i);
             });
           // if neighbor is at coarser level, load data from coarse_u0
           } else {
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              sbuf[n].vars(m, (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = ca(m,v,k,j,i);
+              BufElem<T>(sbuf[n].vars, m, (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = ca(m,v,k,j,i);
             });
           }
 #endif
@@ -213,7 +214,7 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<Real> &a,
             // load data from coarse_u0
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              rbuf[dn].vars(dm,ndat+ (i-il + ni*(j-jl + nj*(k-kl + nk*v))))=ca(m,v,k,j,i);
+              BufElem<T>(rbuf[dn].vars, dm,ndat+ (i-il + ni*(j-jl + nj*(k-kl + nk*v))))=ca(m,v,k,j,i);
             });
 
           // else copy into send buffer for MPI communication below
@@ -222,13 +223,13 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<Real> &a,
             int base = sendoff(m*nnghbr + n);
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              aggsbuf(base+ndat+ (i-il + ni*(j-jl + nj*(k-kl + nk*v))) )=ca(m,v,k,j,i);
+              BufElem<T>(aggsbuf, base+ndat+ (i-il + ni*(j-jl + nj*(k-kl + nk*v))) )=ca(m,v,k,j,i);
             });
 #else
             // load data from coarse_u0
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              sbuf[n].vars(m,ndat+ (i-il + ni*(j-jl + nj*(k-kl + nk*v))) )=ca(m,v,k,j,i);
+              BufElem<T>(sbuf[n].vars, m,ndat+ (i-il + ni*(j-jl + nj*(k-kl + nk*v))) )=ca(m,v,k,j,i);
             });
 #endif
           }
@@ -252,8 +253,8 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<Real> &a,
   // from the one-shot header exchange done during BuildRankPackedVarMetadata.
   for (std::size_t i = 0; i < send_var_msgs_.size(); ++i) {
     const auto &msg = send_var_msgs_[i];
-    int ierr = MPI_Isend(rank_sendbuf_vars_.data() + msg.offset, msg.data_size,
-                     MPI_ATHENA_REAL, msg.rank, 1, comm_vars, &send_var_reqs_[i]);
+    int ierr = MPI_Isend(BufPtr<T>(rank_sendbuf_vars_, msg.offset), msg.data_size,
+                     BufMPIType(fp32_bufs), msg.rank, 1, comm_vars, &send_var_reqs_[i]);
     if (ierr != MPI_SUCCESS) no_errors = false;
   }
   // Quit if MPI error detected
@@ -270,8 +271,9 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<Real> &a,
 // \!fn void RecvBuffers()
 // \brief Unpack boundary buffers
 
-TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<Real> &a,
-                                                 DvceArray5D<Real> &ca) {
+template <typename T>
+TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<T> &a, DvceArray5D<T> &ca) {
+  CheckBufType<T>(fp32_bufs, __FILE__, __LINE__);
   // create local references for variables in kernel
   int nmb = pmy_pack->nmb_thispack;
   int nnghbr = pmy_pack->pmb->nnghbr;
@@ -373,9 +375,9 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<Real> &a,
           [&](const int i) {
             const int bi = (i-il + ni*(j-jl + nj*(k-kl + nk*v)));
 #if MPI_PARALLEL_ENABLED
-            a(m,v,k,j,i) = (base >= 0) ? aggrbuf(base + bi) : rbuf[n].vars(m, bi);
+            a(m,v,k,j,i) = (base >= 0) ? BufElem<T>(aggrbuf, base + bi) : BufElem<T>(rbuf[n].vars, m, bi);
 #else
-            a(m,v,k,j,i) = rbuf[n].vars(m, bi);
+            a(m,v,k,j,i) = BufElem<T>(rbuf[n].vars, m, bi);
 #endif
           });
 
@@ -385,9 +387,9 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<Real> &a,
           [&](const int i) {
             const int bi = (i-il + ni*(j-jl + nj*(k-kl + nk*v)));
 #if MPI_PARALLEL_ENABLED
-            ca(m,v,k,j,i) = (base >= 0) ? aggrbuf(base + bi) : rbuf[n].vars(m, bi);
+            ca(m,v,k,j,i) = (base >= 0) ? BufElem<T>(aggrbuf, base + bi) : BufElem<T>(rbuf[n].vars, m, bi);
 #else
-            ca(m,v,k,j,i) = rbuf[n].vars(m, bi);
+            ca(m,v,k,j,i) = BufElem<T>(rbuf[n].vars, m, bi);
 #endif
           });
         }
@@ -433,9 +435,9 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<Real> &a,
           [&](const int i) {
             const int bi = ndat + (i-il + ni*(j-jl + nj*(k-kl + nk*v)));
 #if MPI_PARALLEL_ENABLED
-            ca(m,v,k,j,i) = (base >= 0) ? aggrbuf(base + bi) : rbuf[n].vars(m, bi);
+            ca(m,v,k,j,i) = (base >= 0) ? BufElem<T>(aggrbuf, base + bi) : BufElem<T>(rbuf[n].vars, m, bi);
 #else
-            ca(m,v,k,j,i) = rbuf[n].vars(m, bi);
+            ca(m,v,k,j,i) = BufElem<T>(rbuf[n].vars, m, bi);
 #endif
           });
         });
@@ -446,3 +448,17 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<Real> &a,
 
   return TaskStatus::complete;
 }
+
+//----------------------------------------------------------------------------------------
+// explicit instantiations: Real for every module, float for fp32 radiation storage
+
+template TaskStatus MeshBoundaryValuesCC::PackAndSendCC<Real>(DvceArray5D<Real> &,
+                                                              DvceArray5D<Real> &);
+template TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC<Real>(DvceArray5D<Real> &,
+                                                                DvceArray5D<Real> &);
+#if RAD_REAL_IS_FLOAT
+template TaskStatus MeshBoundaryValuesCC::PackAndSendCC<float>(DvceArray5D<float> &,
+                                                               DvceArray5D<float> &);
+template TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC<float>(DvceArray5D<float> &,
+                                                                 DvceArray5D<float> &);
+#endif

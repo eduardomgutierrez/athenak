@@ -730,7 +730,8 @@ void MeshRefinement::RedistAndRefineMeshBlocks(ParameterInput *pin, int nnew, in
 //! immediately following to the appropriate quadrant of the MeshBlock m in the input
 //! fine array,overwriting any data located there.  Only operates on MBs on the same rank
 
-void MeshRefinement::DerefineCCSameRank(DvceArray5D<Real> &a, DvceArray5D<Real> &ca) {
+template <typename T>
+void MeshRefinement::DerefineCCSameRank(DvceArray5D<T> &a, DvceArray5D<T> &ca) {
   // nleaf = number of leaf MeshBlocks per refined block
   int nleaf = 2;
   if (pmy_mesh->two_d) nleaf = 4;
@@ -851,7 +852,8 @@ void MeshRefinement::DerefineFCSameRank(DvceFaceFld4D<Real> &b, DvceFaceFld4D<Re
 //! \brief Copy cell-centered variables to new MB index within View for MeshBlocks that
 //! stay within this rank
 
-void MeshRefinement::CopyCC(DvceArray5D<Real> &a) {
+template <typename T>
+void MeshRefinement::CopyCC(DvceArray5D<T> &a) {
   int ombs = pmy_mesh->gids_eachrank[global_variable::my_rank];
   int ombe = ombs + pmy_mesh->nmb_eachrank[global_variable::my_rank] - 1;
 
@@ -953,7 +955,8 @@ void MeshRefinement::CopyFC(DvceFaceFld4D<Real> &b) {
 //! the nleaf-index locations that are immediately following (overwriting any data located
 //! there).  Only operates on MBs on the same rank.
 
-void MeshRefinement::CopyForRefinementCC(DvceArray5D<Real> &a, DvceArray5D<Real> &ca) {
+template <typename T>
+void MeshRefinement::CopyForRefinementCC(DvceArray5D<T> &a, DvceArray5D<T> &ca) {
   auto &indcs = pmy_mesh->mb_indcs;
   auto &ng = indcs.ng;
   int il = indcs.cis - ng, iu = indcs.cie + ng;
@@ -1072,8 +1075,9 @@ void MeshRefinement::CopyForRefinementFC(DvceFaceFld4D<Real> &b,DvceFaceFld4D<Re
 //! overwriting any data located there. The data in these locations must already have been
 //! copied to another location or sent to another rank via MPI.
 
-void MeshRefinement::RefineCC(DualArray1D<int> &n2o, DvceArray5D<Real> &a,
-                              DvceArray5D<Real> &ca, bool is_z4c) {
+template <typename T>
+void MeshRefinement::RefineCC(DualArray1D<int> &n2o, DvceArray5D<T> &a,
+                              DvceArray5D<T> &ca, bool is_z4c) {
   int nvar = a.extent_int(1);  // TODO(@user): 2nd index from L of in array must be NVAR
   auto &new_nmb = new_nmb_eachrank[global_variable::my_rank];
   auto &indcs = pmy_mesh->mb_indcs;
@@ -1120,7 +1124,8 @@ void MeshRefinement::RefineCC(DualArray1D<int> &n2o, DvceArray5D<Real> &a,
         // call inlined prolongation operator for CC variables
         if (!is_z4c) {
           ProlongCC(m,v,k,j,i,fk,fj,fi,multi_d,three_d,ca,a);
-        } else {
+        } else if constexpr (std::is_same<T, Real>::value) {
+          // high-order (Z4c) prolongation exists only for Real arrays
           switch (indcs.ng) {
             case 2: HighOrderProlongCC<2>(m,v,k,j,i,fk,fj,fi,nx1,nx2,nx3,
                                           ca,a,prolong_2nd);
@@ -1260,7 +1265,8 @@ void MeshRefinement::RepairAMRFC(DvceFaceFld4D<Real> &b) {
 //! \fn void MeshRefinement::RestrictCC
 //!  \brief Restricts cell-centered variables to coarse mesh
 
-void MeshRefinement::RestrictCC(DvceArray5D<Real> &u, DvceArray5D<Real> &cu,
+template <typename T>
+void MeshRefinement::RestrictCC(DvceArray5D<T> &u, DvceArray5D<T> &cu,
     bool is_z4c) {
   int nmb  = u.extent_int(0);  // TODO(@user): 1st index from L of in array must be NMB
   int nvar = u.extent_int(1);  // TODO(@user): 2nd index from L of in array must be NVAR
@@ -1305,7 +1311,8 @@ void MeshRefinement::RestrictCC(DvceArray5D<Real> &u, DvceArray5D<Real> &cu,
                 + u(m,n,finek  ,finej+1,finei) + u(m,n,finek  ,finej+1,finei+1)
                 + u(m,n,finek+1,finej,  finei) + u(m,n,finek+1,finej,  finei+1)
                 + u(m,n,finek+1,finej+1,finei) + u(m,n,finek+1,finej+1,finei+1));
-      } else {
+      } else if constexpr (std::is_same<T, Real>::value) {
+        // high-order (Z4c) restriction exists only for Real arrays
         switch (indcs.ng) {
           case 2: cu(m,n,k,j,i) = RestrictInterpolation<2>(m,n,finek,finej,finei,
                           nx1,nx2,nx3,u,restrict_2nd,restrict_4th,restrict_4th_edge);
@@ -1496,3 +1503,18 @@ void MeshRefinement::InitInterpWghts() {
   res_4th_e.template modify<HostMemSpace>();
   res_4th_e.template sync<DevExeSpace>();
 }
+
+//----------------------------------------------------------------------------------------
+// explicit instantiations of the CC templates: Real, and float for fp32 radiation storage
+#define MR_INSTANTIATE_CC(T) \
+  template void MeshRefinement::DerefineCCSameRank<T>(DvceArray5D<T> &, DvceArray5D<T> &); \
+  template void MeshRefinement::CopyCC<T>(DvceArray5D<T> &); \
+  template void MeshRefinement::CopyForRefinementCC<T>(DvceArray5D<T> &, DvceArray5D<T> &); \
+  template void MeshRefinement::RefineCC<T>(DualArray1D<int> &, DvceArray5D<T> &, \
+                                            DvceArray5D<T> &, bool); \
+  template void MeshRefinement::RestrictCC<T>(DvceArray5D<T> &, DvceArray5D<T> &, bool);
+MR_INSTANTIATE_CC(Real)
+#if RAD_REAL_IS_FLOAT
+MR_INSTANTIATE_CC(float)
+#endif
+#undef MR_INSTANTIATE_CC

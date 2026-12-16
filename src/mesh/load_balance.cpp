@@ -645,7 +645,8 @@ void MeshRefinement::PackAndSendAMR(int nleaf) {
 //! Equivalent to PrepareSendSameLevel(), PrepareSendCoarseToFineAMR(), and
 //! PrepareSendFineToCoarseAMR() functions in amr_loadbalance.cpp
 
-void MeshRefinement::PackAMRBuffersCC(DvceArray5D<Real> &a, DvceArray5D<Real> &ca,
+template <typename T>
+void MeshRefinement::PackAMRBuffersCC(DvceArray5D<T> &a, DvceArray5D<T> &ca,
                                       int ncc, int nfc) {
 #if MPI_PARALLEL_ENABLED
   auto &sbuf = sendbuf;
@@ -869,7 +870,8 @@ void MeshRefinement::ClearRecvAndUnpackAMR() {
 //! Equivalent to FinishRecvSameLevel(), FinishRecvCoarseToFineAMR(), and
 //! FinishRecvFineToCoarseAMR() functions in amr_loadbalance.cpp
 
-void MeshRefinement::UnpackAMRBuffersCC(DvceArray5D<Real> &a, DvceArray5D<Real> &ca,
+template <typename T>
+void MeshRefinement::UnpackAMRBuffersCC(DvceArray5D<T> &a, DvceArray5D<T> &ca,
                                         int ncc, int nfc) {
 #if MPI_PARALLEL_ENABLED
   auto &rbuf = recvbuf;
@@ -1051,3 +1053,17 @@ void MeshRefinement::ClearSendAMR() {
 #endif
   return;
 }
+
+//----------------------------------------------------------------------------------------
+// explicit instantiations of the CC templates: Real, and float for fp32 radiation storage
+// (the AMR buffers themselves stay Real; float values are promoted on pack)
+template void MeshRefinement::PackAMRBuffersCC<Real>(DvceArray5D<Real> &,
+                                                     DvceArray5D<Real> &, int, int);
+template void MeshRefinement::UnpackAMRBuffersCC<Real>(DvceArray5D<Real> &,
+                                                       DvceArray5D<Real> &, int, int);
+#if RAD_REAL_IS_FLOAT
+template void MeshRefinement::PackAMRBuffersCC<float>(DvceArray5D<float> &,
+                                                      DvceArray5D<float> &, int, int);
+template void MeshRefinement::UnpackAMRBuffersCC<float>(DvceArray5D<float> &,
+                                                        DvceArray5D<float> &, int, int);
+#endif

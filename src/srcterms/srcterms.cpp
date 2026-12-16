@@ -101,7 +101,7 @@ void SourceTerms::ApplySrcTerms(const DvceArray5D<Real> &w0, const EOS_Data &eos
   return;
 }
 
-void SourceTerms::ApplySrcTerms(DvceArray5D<Real> &i0, const Real bdt) {
+void SourceTerms::ApplySrcTerms(DvceArray5D<RadReal> &i0, const Real bdt) {
   if (rad_beam) BeamSource(i0, bdt);
   return;
 }
@@ -311,7 +311,7 @@ void SourceTerms::SelfGravity(const DvceArray5D<Real> &w0, const EOS_Data &eos_d
 //! \brief Add beam of radiation at position (pos1,pos2,pos3) moving in direction
 //! (dir1,dir2,dir3) with physical width and angular spread (width,spread)
 
-void SourceTerms::BeamSource(DvceArray5D<Real> &i0, const Real bdt) {
+void SourceTerms::BeamSource(DvceArray5D<RadReal> &i0, const Real bdt) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
