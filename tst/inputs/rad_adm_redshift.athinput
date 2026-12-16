@@ -1,0 +1,88 @@
+# geometry = adm transport of an isotropic neutrino spectrum through flat gamma_ij with
+# constant K_ij = -H gamma_ij (rad_adm_redshift pgen): every ray redshifts at
+# d ln(nu)/dt = -H, so the mean energy must fall as exp(-H t) while N stays constant
+# up to the flux through nu_min.  At t = 2 (one e-fold) with 32 groups and
+# freq_flux_order = 2 the mean-energy error is 1.4e-2 (5.8e-2 / 4.5e-3 at 16 / 64
+# groups: second order in the bin width) and N/N0 - 1 = -2.6e-3.  hubble < 0
+# blueshifts.  The pgen exits non-zero outside problem/tol_e and problem/tol_n.
+
+<comment>
+problem = ADM radiation redshift in a constant-K metric
+
+<job>
+basename = redshift
+
+<time>
+evolution  = dynamic
+integrator = rk2
+cfl_number = 0.3
+nlim       = -1
+tlim       = 2.0
+
+<mesh>
+nghost = 2
+nx1    = 4
+x1min  = -1.0
+x1max  = 1.0
+ix1_bc = periodic
+ox1_bc = periodic
+nx2    = 4
+x2min  = -1.0
+x2max  = 1.0
+ix2_bc = periodic
+ox2_bc = periodic
+nx3    = 4
+x3min  = -1.0
+x3max  = 1.0
+ix3_bc = periodic
+ox3_bc = periodic
+
+<meshblock>
+nx1 = 4
+nx2 = 4
+nx3 = 4
+
+<adm>
+
+<coord>
+general_rel = true
+minkowski   = true
+
+<mhd>
+eos         = ideal
+gamma       = 1.3333333333
+dyn_eos     = ideal
+dyn_error   = reset_floor
+reconstruct = plm
+rsolver     = llf
+dfloor      = 1.0e-12
+pfloor      = 1.0e-14
+
+<radiation>
+geometry        = adm
+radiation_type  = neutrino
+nspecies        = 3
+use_nurates     = true
+nurates_toy_scattering = 0.0
+rad_source      = false
+nlevel          = 1
+multi_freq      = true
+nfreq           = 32
+nu_min          = 1.0
+nu_max          = 300.0
+freq_scale      = log
+freq_fluxes     = true
+freq_flux_order = 2
+reconstruct     = plm
+opsplit         = false
+
+<bns_nurates>
+use_inelastic_scatt = false
+
+<problem>
+pgen_name = rad_adm_redshift
+hubble    = 0.5
+spec_temp = 10.0
+erad      = 1.0
+tol_e     = 0.02
+tol_n     = 4.0e-3

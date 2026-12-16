@@ -37,6 +37,8 @@
 
 namespace {
 Real hubble_ = 0.0;
+Real tol_e_ = 0.0;   // problem/tol_e > 0: fail if |<e>/(<e>_0 e^{-Ht}) - 1| exceeds it
+Real tol_n_ = 0.0;   // problem/tol_n > 0: fail if |N/N0 - 1| exceeds it
 Real n_init_[4] = {0.0, 0.0, 0.0, 0.0};
 Real e_init_[4] = {0.0, 0.0, 0.0, 0.0};
 
@@ -115,6 +117,7 @@ void RadADMRedshiftReport(ParameterInput *pin, Mesh *pm) {
   if (global_variable::my_rank != 0) return;
   int nsp = pm->pmb_pack->prad->nspecies;
   Real t = pm->time;
+  int nfail = 0;
   std::cout << std::setprecision(10) << std::scientific
             << "### rad_adm_redshift t = " << t << " H = " << hubble_
             << " expected <e>/<e>_0 = " << exp(-hubble_*t) << std::endl;
@@ -126,6 +129,15 @@ void RadADMRedshiftReport(ParameterInput *pin, Mesh *pm) {
               << "  E/E0 = " << e1[isp]/e_init_[isp]
               << "  <e>/<e>_0 = " << ratio
               << "  rel.err(<e>) = " << ratio/exp(-hubble_*t) - 1.0 << std::endl;
+    if ((tol_e_ > 0.0 && !(fabs(ratio/exp(-hubble_*t) - 1.0) <= tol_e_)) ||
+        (tol_n_ > 0.0 && !(fabs(n1[isp]/n_init_[isp] - 1.0) <= tol_n_))) {
+      ++nfail;
+    }
+  }
+  if (nfail > 0) {
+    std::cout << "### rad_adm_redshift: " << nfail << " species outside tol_e = "
+              << tol_e_ << " / tol_n = " << tol_n_ << std::endl;
+    std::exit(EXIT_FAILURE);
   }
 }
 }  // namespace
@@ -145,6 +157,8 @@ void ProblemGenerator::RadiationADMRedshift(ParameterInput *pin, const bool rest
   }
   auto *prad = pmbp->prad;
   hubble_ = pin->GetOrAddReal("problem", "hubble", 0.0);
+  tol_e_ = pin->GetOrAddReal("problem", "tol_e", 0.0);
+  tol_n_ = pin->GetOrAddReal("problem", "tol_n", 0.0);
   Real rho = pin->GetOrAddReal("problem", "rho", 1.0e-8);
   Real pgas = pin->GetOrAddReal("problem", "pgas", 1.0e-10);
   Real erad = pin->GetOrAddReal("problem", "erad", 1.0);

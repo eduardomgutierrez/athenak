@@ -138,6 +138,7 @@ add_executable(
         pgen/tests/rad_beam.cpp
         pgen/tests/rad_adm_redshift.cpp
         pgen/tests/rad_sphere.cpp
+        pgen/tests/rad_neutrino_singlezone.cpp
         pgen/tests/rad_linear_wave.cpp
         pgen/tests/rad_m1_diffusiontest.cpp
         pgen/tests/rad_m1_velocityjump.cpp
@@ -152,6 +153,7 @@ add_executable(
         pgen/unit_tests/gauss_legendre.cpp
         pgen/unit_tests/rad_freq_remap.cpp
         pgen/unit_tests/rad_nu_merge.cpp
+        pgen/unit_tests/rad_boltz_core.cpp
 
         radiation/radiation.cpp
         radiation/radiation_chiral.cpp

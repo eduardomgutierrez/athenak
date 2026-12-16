@@ -73,6 +73,42 @@ jobs:
           name: log_file_mpi_cpu.txt
           path: ${{ github.workspace }}/tst/test_log.txt
 
+  regression_cpu_boltzmann-job:
+    needs: [lint-job]
+    runs-on: [self-hosted, ias-cluster]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+      - name: fetch bns_nurates
+        shell: bash
+        env:
+          # pinned bns_nurates commit (nonthermal-separation); the reference values in
+          # test_suite/boltz were recorded with it, so bump both together
+          BNS_NURATES_SHA: 7da55a84a3ef95f002bab6c1a574d786a648999f
+        run: |
+          # header-only and not a submodule: fetch the pinned commit into the
+          # bns_nurates location the CMake build expects
+          rm -rf ${{ github.workspace }}/bns_nurates
+          git init -q ${{ github.workspace }}/bns_nurates
+          cd ${{ github.workspace }}/bns_nurates
+          git fetch -q --depth 1 https://github.com/RelNucAs/bns_nurates.git $BNS_NURATES_SHA
+          git checkout -q FETCH_HEAD
+      - name: Boltzmann radiation tests, fp64 and fp32 intensity storage
+        shell: bash
+        run: |
+          source /usr/share/Modules/init/bash
+          module load gcc-toolset/10 anaconda3
+          python3 -m pip install --user flake8 numpy pytest testutils
+          cd ${{ github.workspace }}/tst
+          python run_test_suite.py --cpu "-D Athena_ENABLE_NURATES=ON" --test test_suite/boltz
+          python run_test_suite.py --cpu "-D Athena_ENABLE_NURATES=ON -D Athena_RAD_FP32=ON" --test test_suite/boltz test_suite/unit_tests/test_rad_freq_remap_cpu.py test_suite/unit_tests/test_rad_nu_merge_cpu.py test_suite/rad/test_rad_diffusion_spectral_cpu.py
+      - name: Archive log_file_cpu_boltzmann
+        uses: actions/upload-artifact@v6
+        with:
+          name: cpu_boltzmann_test_log.txt
+          path: ${{ github.workspace }}/tst/test_log.txt
+
   regression_gpu-job:
     needs: [lint-job]
     runs-on: [self-hosted, ias-apollo]

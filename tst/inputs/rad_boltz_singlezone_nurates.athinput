@@ -1,0 +1,105 @@
+# Boltzmann (S_N, multi-frequency) + bns_nurates single-zone equilibration, the
+# counterpart of rad_m1_singlezone_nurates.athinput: five identical cells of hot,
+# neutron-rich matter (SFHo test table) start with no neutrinos and exchange energy and
+# lepton number with four neutrino species until they reach equilibrium.  Flat space,
+# fluid at rest, so total energy tau + sum_s E_s and lepton number D Y_e + m_b (N_nue -
+# N_anue) must be conserved and every cell must stay identical.
+
+<comment>
+problem = Boltzmann + bns_nurates single zone equilibration (CI)
+
+<job>
+basename = singlezone
+
+<time>
+evolution  = dynamic
+integrator = rk2
+cfl_number = 0.005
+nlim       = 400
+tlim       = 10.0
+
+<mesh>
+nghost = 2
+nx1    = 5
+x1min  = -2.5
+x1max  = 2.5
+ix1_bc = periodic
+ox1_bc = periodic
+nx2    = 1
+x2min  = -0.5
+x2max  = 0.5
+ix2_bc = periodic
+ox2_bc = periodic
+nx3    = 1
+x3min  = -0.5
+x3max  = 0.5
+ix3_bc = periodic
+ox3_bc = periodic
+
+<meshblock>
+nx1 = 5
+nx2 = 1
+nx3 = 1
+
+<adm>
+
+<coord>
+general_rel = true
+minkowski   = true
+
+<mhd>
+eos         = ideal
+gamma       = 2.0
+nscalars    = 1
+dyn_eos     = compose
+table       = inputs/tables/SFHo_reduced.athtab
+dyn_error   = reset_floor
+reconstruct = dc
+rsolver     = hlle
+dfloor      = 1.0e-16
+dthreshold  = 1.02
+dyn_scratch = 1
+fofc        = false
+enforce_maximum = false
+
+<radiation>
+geometry       = adm
+radiation_type = neutrino
+nspecies       = 4
+use_nurates    = true
+multi_freq     = true
+nfreq          = 12
+nu_min         = 1.0
+nu_max         = 300.0
+freq_scale     = log
+freq_fluxes    = false
+nlevel         = 1
+affect_fluid   = true
+evolve_ye      = true
+
+<bns_nurates>
+use_inelastic_scatt = false
+
+<problem>
+pgen_name = rad_neutrino_singlezone
+rho  = 1.619e-5
+temp = 50.0
+Y_e  = 0.1
+
+<output1>
+file_type   = tab
+variable    = mhd_u
+dcycle      = 50
+data_format = %.17e
+
+<output2>
+file_type   = tab
+variable    = mhd_w
+dcycle      = 50
+data_format = %.17e
+
+<output3>
+file_type   = tab
+variable    = rad_m1_moments
+dcycle      = 50
+data_format = %.17e

@@ -74,6 +74,7 @@ class ProblemGenerator {
   void RadiationBeam(ParameterInput *pin, const bool restart);
   void RadiationADMRedshift(ParameterInput *pin, const bool restart);
   void RadiationSphere(ParameterInput *pin, const bool restart);
+  void RadNeutrinoSingleZone(ParameterInput *pin, const bool restart);
   void Z4cBoostedPuncture(ParameterInput *pin, const bool restart);
   void Z4cLinearWave(ParameterInput *pin, const bool restart);
   void RadiationM1BeamTest(ParameterInput *pin, const bool restart);
@@ -96,6 +97,7 @@ class ProblemGenerator {
   void GaussLegendre(ParameterInput *pin, const bool restart);
   void RadFreqRemap(ParameterInput *pin, const bool restart);
   void RadNuMerge(ParameterInput *pin, const bool restart);
+  void RadBoltzCore(ParameterInput *pin, const bool restart);
 
   // Generic error output function (using difference u0-u1)
   void OutputErrors(ParameterInput *pin, Mesh *pm);

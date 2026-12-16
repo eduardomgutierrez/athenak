@@ -1,0 +1,96 @@
+# Homogeneous radiating sphere (Smit, Cernohorsky & Dullemond 1997) for the grey
+# discrete-ordinates solver (rad_sphere pgen): a sphere of radius 1 with absorption
+# opacity kappa_a and emissivity kappa_a B, B = 1, vacuum outside, fixed fluid.  The
+# steady state of the discrete-ordinates equations is I_n(x) = B (1 - exp(-kappa s_n(x)))
+# for every ray n, s_n the chord inside the sphere, so E = sum_n w_n/(4 pi) I_n with no
+# angular discretisation error.  A static refined region covers the sphere, and nghost
+# = 4 as in production, so the ghost-exchange, prolongation and restart paths are all
+# exercised.
+
+<comment>
+problem = homogeneous radiating sphere, grey S_N, SMR
+
+<job>
+basename = sphere
+
+<mesh>
+nghost = 4
+nx1    = 16
+x1min  = -3.0
+x1max  = 3.0
+ix1_bc = outflow
+ox1_bc = outflow
+nx2    = 16
+x2min  = -3.0
+x2max  = 3.0
+ix2_bc = outflow
+ox2_bc = outflow
+nx3    = 16
+x3min  = -3.0
+x3max  = 3.0
+ix3_bc = outflow
+ox3_bc = outflow
+
+<meshblock>
+nx1 = 8
+nx2 = 8
+nx3 = 8
+
+<mesh_refinement>
+refinement = static
+
+<refined_region1>
+level = 1
+x1min = -1.4
+x1max = 1.4
+x2min = -1.4
+x2max = 1.4
+x3min = -1.4
+x3max = 1.4
+
+<time>
+evolution  = dynamic
+integrator = rk2
+cfl_number = 0.3
+nlim       = -1
+tlim       = 4.0
+
+<coord>
+general_rel = true
+minkowski   = true
+
+<hydro>
+eos         = ideal
+gamma       = 1.6666666667
+reconstruct = plm
+rsolver     = hlle
+
+<radiation>
+nlevel          = 2
+reconstruct     = plm
+angular_fluxes  = false
+fixed_fluid     = true
+affect_fluid    = false
+arad            = 1.0
+power_opacity   = false
+kappa_a         = 1.0e-7
+kappa_s         = 0.0
+kappa_p         = 0.0
+nghost_comm     = 4
+restart_compact = false
+
+<problem>
+pgen_name = rad_sphere
+radius    = 1.0
+rho_scale = 1.0e8
+nsub      = 4
+tol_l1    = 0.0
+
+<output1>
+file_type = bin
+variable  = rad_coord
+dt        = 4.0
+
+<output2>
+file_type = rst
+dt        = 2.0

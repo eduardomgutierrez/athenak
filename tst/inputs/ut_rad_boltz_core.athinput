@@ -1,0 +1,67 @@
+# Unit tests for the pointwise geometry of the discrete-ordinates radiation solver:
+# geodesic-grid quadrature moments, the geometry = adm tetrad on a general metric, the
+# per-angle redshift rate and the intensity storage type (fp32 with -DAthena_RAD_FP32).
+# The pgen writes the metric into <adm>, builds the radiation geometry once and exits
+# before any evolution; it exits non-zero if any check fails.  No EOS table, opacity
+# or bns_nurates is needed.
+
+<comment>
+problem = unit tests of the Boltzmann radiation geometry
+
+<job>
+basename = ut_rad_boltz_core
+
+<mesh>
+nghost = 2
+nx1    = 8
+x1min  = -1.0
+x1max  = 1.0
+ix1_bc = periodic
+ox1_bc = periodic
+nx2    = 8
+x2min  = -1.0
+x2max  = 1.0
+ix2_bc = periodic
+ox2_bc = periodic
+nx3    = 8
+x3min  = -1.0
+x3max  = 1.0
+ix3_bc = periodic
+ox3_bc = periodic
+
+<meshblock>
+nx1 = 4
+nx2 = 4
+nx3 = 4
+
+<time>
+evolution  = dynamic
+integrator = rk2
+cfl_number = 0.3
+nlim       = 0
+tlim       = 0.0
+
+<adm>
+
+<coord>
+general_rel = true
+minkowski   = true
+
+<mhd>
+eos         = ideal
+gamma       = 1.3333333333
+dyn_eos     = ideal
+dyn_error   = reset_floor
+reconstruct = plm
+rsolver     = llf
+dfloor      = 1.0e-12
+pfloor      = 1.0e-14
+
+<radiation>
+geometry       = adm
+nlevel         = 2
+rad_source     = false
+reconstruct    = plm
+
+<problem>
+pgen_name = rad_boltz_core
