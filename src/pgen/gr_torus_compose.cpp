@@ -653,7 +653,7 @@ void SetupTorus(ParameterInput* pin, Mesh* pmy_mesh_, torus_pgen& torus) {
   int nrad_;
   DualArray2D<Real> nh_c_;
   DvceArray6D<Real> norm_to_tet_, tet_c_, tetcov_c_;
-  DvceArray5D<Real> i0_;
+  DvceArray5D<RadReal> i0_;
   if (is_radiation_enabled) {
     nangles_ = pmbp->prad->prgeo->nangles;
     nfreq_ = pmbp->prad->nfreq;
@@ -2396,7 +2396,7 @@ void NoInflowTorus(Mesh *pm) {
 
   // Determine if radiation is enabled
   const bool is_radiation_enabled = (pm->pmb_pack->prad != nullptr);
-  DvceArray5D<Real> i0_; int nrad1;
+  DvceArray5D<RadReal> i0_; int nrad1;
   if (is_radiation_enabled) {
     i0_ = pm->pmb_pack->prad->i0;
     nrad1 = (pm->pmb_pack->prad->nspecies*

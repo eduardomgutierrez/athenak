@@ -195,7 +195,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   int nangles_;
   DualArray2D<Real> nh_c_;
   DvceArray6D<Real> norm_to_tet_, tet_c_, tetcov_c_;
-  DvceArray5D<Real> i0_;
+  DvceArray5D<RadReal> i0_;
   if (is_radiation_enabled) {
     nangles_ = pmbp->prad->prgeo->nangles;
     nh_c_ = pmbp->prad->nh_c;
@@ -1466,7 +1466,7 @@ void NoInflowTorus(Mesh *pm) {
 
   // Determine if radiation is enabled
   const bool is_radiation_enabled = (pm->pmb_pack->prad != nullptr);
-  DvceArray5D<Real> i0_; int nang1;
+  DvceArray5D<RadReal> i0_; int nang1;
   if (is_radiation_enabled) {
     i0_ = pm->pmb_pack->prad->i0;
     nang1 = pm->pmb_pack->prad->prgeo->nangles - 1;

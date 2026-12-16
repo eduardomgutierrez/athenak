@@ -10,6 +10,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <type_traits>
 #include <iomanip>    // std::setprecision()
 
 #include "athena.hpp"
@@ -366,6 +367,15 @@ void ProlongFCInternalOwned(const int m, const int nnghbr, const int fk, const i
 template <typename T>
 void MeshBoundaryValuesCC::FillCoarseInBndryCC(DvceArray5D<T> &a, DvceArray5D<T> &ca,
                                                bool is_z4c) {
+  // the high-order (Z4c) operators exist only for Real arrays
+  if constexpr (!std::is_same<T, Real>::value) {
+    if (is_z4c) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "high-order (Z4c) refinement needs Real data"
+                << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   // create local references for variables in kernel
   int nmb = pmy_pack->nmb_thispack;
   int nnghbr = pmy_pack->pmb->nnghbr;
@@ -474,6 +484,15 @@ void MeshBoundaryValuesCC::FillCoarseInBndryCC(DvceArray5D<T> &a, DvceArray5D<T>
 template <typename T>
 void MeshBoundaryValuesCC::ProlongateCC(DvceArray5D<T> &a, DvceArray5D<T> &ca,
     bool is_z4c) {
+  // the high-order (Z4c) operators exist only for Real arrays
+  if constexpr (!std::is_same<T, Real>::value) {
+    if (is_z4c) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "high-order (Z4c) refinement needs Real data"
+                << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   // create local references for variables in kernel
   int nmb = pmy_pack->nmb_thispack;
   int nnghbr = pmy_pack->pmb->nnghbr;
@@ -799,8 +818,8 @@ template void MeshBoundaryValuesCC::FillCoarseInBndryCC<Real>(DvceArray5D<Real> 
 template void MeshBoundaryValuesCC::ProlongateCC<Real>(DvceArray5D<Real> &,
                                                        DvceArray5D<Real> &, bool);
 #if RAD_REAL_IS_FLOAT
-template void MeshBoundaryValuesCC::FillCoarseInBndryCC<float>(DvceArray5D<float> &,
-                                                               DvceArray5D<float> &, bool);
+template void MeshBoundaryValuesCC::FillCoarseInBndryCC<float>(
+    DvceArray5D<float> &, DvceArray5D<float> &, bool);
 template void MeshBoundaryValuesCC::ProlongateCC<float>(DvceArray5D<float> &,
                                                         DvceArray5D<float> &, bool);
 #endif

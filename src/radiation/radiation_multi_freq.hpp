@@ -701,7 +701,8 @@ Real ComputeEmDerivative(const DvceArray1D<Real> &nu_tet, const int &ifr, const 
 // Note: nu_cm[f] = n0_cm * nu_tet(f)
 //       I_cm_star[f] = (n0_cm^4)/(n0*n_0) * i0(m,n,k,j,i);
 KOKKOS_INLINE_FUNCTION
-bool AssignFreqIntensity(const int &fIdx, const DvceArray1D<Real> &nu_tet, const DvceArray5D<RadReal> &i0,
+bool AssignFreqIntensity(const int &fIdx, const DvceArray1D<Real> &nu_tet,
+                         const DvceArray5D<RadReal> &i0,
                          const int &m, const int &k, const int &j, const int &i, const int &iang,
                          const int &nang, const Real &nfreq1, const Real &n0_cm, const Real &n0, const Real &n_0,
                          const Real &a_rad, const Real &temp,
@@ -988,7 +989,8 @@ Real IntensityFraction(const Real  &nu_f, const Real  &nu_fp1,
 //         frequency bin and iang-th angular bin, and the option to output
 //         ifr-th row of mapping matrix by setting update_matrix_row=true.
 KOKKOS_INLINE_FUNCTION
-Real MapIntensity(const int &ifr, const DvceArray1D<Real> &nu_tet, const DvceArray5D<RadReal> &i0,
+Real MapIntensity(const int &ifr, const DvceArray1D<Real> &nu_tet,
+                  const DvceArray5D<RadReal> &i0,
                   const int &m, const int &k, const int &j, const int &i, const int &iang,
                   const Real &n0_cm, const Real &n0, const Real &n_0, const Real &a_rad,
                   int order, int limiter, ScrArray2D<Real> &matrix_imap, bool update_matrix_row,

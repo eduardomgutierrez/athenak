@@ -494,11 +494,22 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
         auto mbptr = Kokkos::subview(in32, m, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
                                      Kokkos::ALL);
         size_t mbcnt = mbptr.size();
-        size_t got = (m < noutmbs_min) ?
-          resfile.Read_bytes_at_all(mbptr.data(), sizeof(float), mbcnt, myoffset,
-                                    single_file_per_rank) :
-          resfile.Read_bytes_at(mbptr.data(), sizeof(float), mbcnt, myoffset,
-                                single_file_per_rank);
+        // the MPI read counts bytes in an int: read whole variables in pieces of at
+        // most 1 GiB (the same number of pieces on every rank, so the collective
+        // calls match)
+        const size_t nvcell = static_cast<size_t>(nx1)*nx2*nx3;
+        const size_t nvchunk =
+            std::max<size_t>(1, (size_t{1} << 30)/(nvcell*sizeof(float)));
+        size_t got = 0;
+        for (size_t n0=0; n0<static_cast<size_t>(nrad); n0+=nvchunk) {
+          size_t cnt = std::min(nvchunk, nrad - n0)*nvcell;
+          float *dst = mbptr.data() + n0*nvcell;
+          IOWrapperSizeT off = myoffset + n0*nvcell*sizeof(float);
+          got += (m < noutmbs_min) ?
+            resfile.Read_bytes_at_all(dst, sizeof(float), cnt, off,
+                                      single_file_per_rank) :
+            resfile.Read_bytes_at(dst, sizeof(float), cnt, off, single_file_per_rank);
+        }
         if (got != mbcnt) {
           std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                     << std::endl << "compact rad data not read correctly from rst file, "

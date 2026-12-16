@@ -392,6 +392,9 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
 
       // note: flux through nu_tet[0] is simply 0
       // compute flux at frequency faces from ifr=1 to ifr=nfreq-1
+      // each bin is stored once, (d_b + F_{b-1/2}) - F_{b+1/2} held in Real between
+      // the two faces: the same operations as two += in fp64, one rounding in fp32
+      Real carry = divfa_(m,sp_off + getFreqAngIndex(0, iang, nang),k,j,i);
       for (int ifr=1; ifr <= nfreq1; ++ifr) {
         Real &nu_fm1 = nu_tet(ifr-1);
         Real &nu_f   = nu_tet(ifr);
@@ -467,10 +470,11 @@ TaskStatus Radiation::CalculateFluxes(Driver *pdriver, int stage) {
         flx_f *= nnu_f*n_0; // n^nu n_t I
 
         // divergence
-        divfa_(m,nfm1,k,j,i) += -flx_f;
-        divfa_(m,nf,k,j,i)   +=  flx_f;
+        divfa_(m,nfm1,k,j,i) = carry - flx_f;
+        carry = divfa_(m,nf,k,j,i) + flx_f;
 
       } // endfor 1 <= ifr <= nfreq-1
+      divfa_(m,sp_off + getFreqAngIndex(nfreq1, iang, nang),k,j,i) = carry;
 
     }); // end par_for
 

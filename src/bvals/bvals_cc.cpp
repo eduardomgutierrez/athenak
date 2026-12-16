@@ -125,13 +125,15 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<T> &a, DvceArray5D<T>
           if (nghbr.d_view(m,n).lev >= mblev.d_view(m)) {
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              BufElem<T>(rbuf[dn].vars, dm, (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = a(m,v,k,j,i);
+              BufElem<T>(rbuf[dn].vars, dm, (i-il + ni*(j-jl + nj*(k-kl + nk*v)))) =
+                  a(m,v,k,j,i);
             });
           // if neighbor is at coarser level, load data from coarse_u0
           } else {
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              BufElem<T>(rbuf[dn].vars, dm, (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = ca(m,v,k,j,i);
+              BufElem<T>(rbuf[dn].vars, dm, (i-il + ni*(j-jl + nj*(k-kl + nk*v)))) =
+                  ca(m,v,k,j,i);
             });
           }
 
@@ -145,12 +147,14 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<T> &a, DvceArray5D<T>
           if (nghbr.d_view(m,n).lev >= mblev.d_view(m)) {
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              BufElem<T>(aggsbuf, base + (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = a(m,v,k,j,i);
+              BufElem<T>(aggsbuf, base + (i-il + ni*(j-jl + nj*(k-kl + nk*v)))) =
+                  a(m,v,k,j,i);
             });
           } else {
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              BufElem<T>(aggsbuf, base + (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = ca(m,v,k,j,i);
+              BufElem<T>(aggsbuf, base + (i-il + ni*(j-jl + nj*(k-kl + nk*v)))) =
+                  ca(m,v,k,j,i);
             });
           }
 #else
@@ -158,13 +162,15 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<T> &a, DvceArray5D<T>
           if (nghbr.d_view(m,n).lev >= mblev.d_view(m)) {
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              BufElem<T>(sbuf[n].vars, m, (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = a(m,v,k,j,i);
+              BufElem<T>(sbuf[n].vars, m, (i-il + ni*(j-jl + nj*(k-kl + nk*v)))) =
+                  a(m,v,k,j,i);
             });
           // if neighbor is at coarser level, load data from coarse_u0
           } else {
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              BufElem<T>(sbuf[n].vars, m, (i-il + ni*(j-jl + nj*(k-kl + nk*v))) ) = ca(m,v,k,j,i);
+              BufElem<T>(sbuf[n].vars, m, (i-il + ni*(j-jl + nj*(k-kl + nk*v)))) =
+                  ca(m,v,k,j,i);
             });
           }
 #endif
@@ -214,7 +220,8 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<T> &a, DvceArray5D<T>
             // load data from coarse_u0
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              BufElem<T>(rbuf[dn].vars, dm,ndat+ (i-il + ni*(j-jl + nj*(k-kl + nk*v))))=ca(m,v,k,j,i);
+              BufElem<T>(rbuf[dn].vars, dm,
+                         ndat + (i-il + ni*(j-jl + nj*(k-kl + nk*v)))) = ca(m,v,k,j,i);
             });
 
           // else copy into send buffer for MPI communication below
@@ -223,13 +230,15 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<T> &a, DvceArray5D<T>
             int base = sendoff(m*nnghbr + n);
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              BufElem<T>(aggsbuf, base+ndat+ (i-il + ni*(j-jl + nj*(k-kl + nk*v))) )=ca(m,v,k,j,i);
+              BufElem<T>(aggsbuf, base + ndat + (i-il + ni*(j-jl + nj*(k-kl + nk*v)))) =
+                  ca(m,v,k,j,i);
             });
 #else
             // load data from coarse_u0
             Kokkos::parallel_for(Kokkos::ThreadVectorRange(tmember,il,iu+1),
             [&](const int i) {
-              BufElem<T>(sbuf[n].vars, m,ndat+ (i-il + ni*(j-jl + nj*(k-kl + nk*v))) )=ca(m,v,k,j,i);
+              BufElem<T>(sbuf[n].vars, m, ndat + (i-il + ni*(j-jl + nj*(k-kl + nk*v)))) =
+                  ca(m,v,k,j,i);
             });
 #endif
           }
@@ -375,7 +384,8 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<T> &a, DvceArray5D<
           [&](const int i) {
             const int bi = (i-il + ni*(j-jl + nj*(k-kl + nk*v)));
 #if MPI_PARALLEL_ENABLED
-            a(m,v,k,j,i) = (base >= 0) ? BufElem<T>(aggrbuf, base + bi) : BufElem<T>(rbuf[n].vars, m, bi);
+            a(m,v,k,j,i) = (base >= 0) ? BufElem<T>(aggrbuf, base + bi)
+                                       : BufElem<T>(rbuf[n].vars, m, bi);
 #else
             a(m,v,k,j,i) = BufElem<T>(rbuf[n].vars, m, bi);
 #endif
@@ -387,7 +397,8 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<T> &a, DvceArray5D<
           [&](const int i) {
             const int bi = (i-il + ni*(j-jl + nj*(k-kl + nk*v)));
 #if MPI_PARALLEL_ENABLED
-            ca(m,v,k,j,i) = (base >= 0) ? BufElem<T>(aggrbuf, base + bi) : BufElem<T>(rbuf[n].vars, m, bi);
+            ca(m,v,k,j,i) = (base >= 0) ? BufElem<T>(aggrbuf, base + bi)
+                                        : BufElem<T>(rbuf[n].vars, m, bi);
 #else
             ca(m,v,k,j,i) = BufElem<T>(rbuf[n].vars, m, bi);
 #endif
@@ -435,7 +446,8 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<T> &a, DvceArray5D<
           [&](const int i) {
             const int bi = ndat + (i-il + ni*(j-jl + nj*(k-kl + nk*v)));
 #if MPI_PARALLEL_ENABLED
-            ca(m,v,k,j,i) = (base >= 0) ? BufElem<T>(aggrbuf, base + bi) : BufElem<T>(rbuf[n].vars, m, bi);
+            ca(m,v,k,j,i) = (base >= 0) ? BufElem<T>(aggrbuf, base + bi)
+                                        : BufElem<T>(rbuf[n].vars, m, bi);
 #else
             ca(m,v,k,j,i) = BufElem<T>(rbuf[n].vars, m, bi);
 #endif

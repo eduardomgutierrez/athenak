@@ -283,7 +283,8 @@ class Radiation {
   // following only used for time-evolving flow
   DvceArray5D<RadReal> i1;         // intensity at intermediate step
   DvceFaceFld5D<RadReal> iflx;     // spatial fluxes on zone faces
-  DvceArray5D<RadReal> divfa;      // angular flux divergence + frequency flux divergence (if applicable)
+  // angular flux divergence + frequency flux divergence (if applicable)
+  DvceArray5D<RadReal> divfa;
   DvceArray5D<bool> beam_mask;  // boolean mask used for beam source term
   Real dtnew;
 

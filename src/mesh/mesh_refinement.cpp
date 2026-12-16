@@ -15,6 +15,7 @@
 #include <cstdint>   // int32_t
 #include <limits>    // numeric_limits
 #include <iostream>
+#include <type_traits>
 #include <cmath>     // abs
 #include <algorithm> // sort
 #include <utility>   // pair
@@ -1088,6 +1089,15 @@ void MeshRefinement::CopyForRefinementFC(DvceFaceFld4D<Real> &b,DvceFaceFld4D<Re
 template <typename T>
 void MeshRefinement::RefineCC(DualArray1D<int> &n2o, DvceArray5D<T> &a,
                               DvceArray5D<T> &ca, bool is_z4c) {
+  // the high-order (Z4c) operators exist only for Real arrays
+  if constexpr (!std::is_same<T, Real>::value) {
+    if (is_z4c) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "high-order (Z4c) refinement needs Real data"
+                << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   int nvar = a.extent_int(1);  // TODO(@user): 2nd index from L of in array must be NVAR
   auto &new_nmb = new_nmb_eachrank[global_variable::my_rank];
   auto &indcs = pmy_mesh->mb_indcs;
@@ -1278,6 +1288,15 @@ void MeshRefinement::RepairAMRFC(DvceFaceFld4D<Real> &b) {
 template <typename T>
 void MeshRefinement::RestrictCC(DvceArray5D<T> &u, DvceArray5D<T> &cu,
     bool is_z4c) {
+  // the high-order (Z4c) operators exist only for Real arrays
+  if constexpr (!std::is_same<T, Real>::value) {
+    if (is_z4c) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "high-order (Z4c) refinement needs Real data"
+                << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   int nmb  = u.extent_int(0);  // TODO(@user): 1st index from L of in array must be NMB
   int nvar = u.extent_int(1);  // TODO(@user): 2nd index from L of in array must be NVAR
 
@@ -1517,9 +1536,11 @@ void MeshRefinement::InitInterpWghts() {
 //----------------------------------------------------------------------------------------
 // explicit instantiations of the CC templates: Real, and float for fp32 radiation storage
 #define MR_INSTANTIATE_CC(T) \
-  template void MeshRefinement::DerefineCCSameRank<T>(DvceArray5D<T> &, DvceArray5D<T> &); \
+  template void MeshRefinement::DerefineCCSameRank<T>(DvceArray5D<T> &, \
+                                                      DvceArray5D<T> &); \
   template void MeshRefinement::CopyCC<T>(DvceArray5D<T> &); \
-  template void MeshRefinement::CopyForRefinementCC<T>(DvceArray5D<T> &, DvceArray5D<T> &); \
+  template void MeshRefinement::CopyForRefinementCC<T>(DvceArray5D<T> &, \
+                                                       DvceArray5D<T> &); \
   template void MeshRefinement::RefineCC<T>(DualArray1D<int> &, DvceArray5D<T> &, \
                                             DvceArray5D<T> &, bool); \
   template void MeshRefinement::RestrictCC<T>(DvceArray5D<T> &, DvceArray5D<T> &, bool);

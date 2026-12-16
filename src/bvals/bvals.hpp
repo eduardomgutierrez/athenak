@@ -130,8 +130,9 @@ struct RankPackedVarMessage {
 };
 
 //----------------------------------------------------------------------------------------
-// Typed access to the (Real-allocated) communication buffers.  A MeshBoundaryValues object
-// whose variables are stored as T = float (the Boltzmann radiation with RAD_FP32_ENABLED)
+// Typed access to the (Real-allocated) communication buffers.  A MeshBoundaryValues
+// object whose variables are stored as T = float (the Boltzmann radiation with
+// RAD_FP32_ENABLED)
 // packs them into the SAME buffers as floats: row m of a 2D buffer starts at element
 // m*stride(0) in Real units, i.e. at m*stride(0)*sizeof(Real)/sizeof(T) in T units, and a
 // row of ndat Reals holds up to that many T values, so no buffer needs resizing.  All

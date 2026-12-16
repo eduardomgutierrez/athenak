@@ -738,6 +738,9 @@ TaskStatus Radiation::MultiFreqRadFluidCouplingNurates(Driver *pdriver, int stag
           Real i_new = i_old + di_cm;
           Real i0_new = (i_new > 0.0) ? (i0_old + di_cm/sfac) : 0.0;
           i0_(m,nn,k,j,i) = i0_new;
+          // read back what was stored: with RAD_FP32 the store rounds i0_new to float,
+          // and the number handed to the fluid must be what the field actually gained
+          i0_new = i0_(m,nn,k,j,i);
 
           if (isp < 4) {
             // i0_ stores n^0 n_0 I, so this is the coordinate-frame number moment

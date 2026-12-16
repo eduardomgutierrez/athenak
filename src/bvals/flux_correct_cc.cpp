@@ -333,7 +333,8 @@ TaskStatus MeshBoundaryValuesCC::InitFluxRecv(const int nvars) {
           auto recv_ptr = Kokkos::subview(recvbuf[n].flux, m, Kokkos::ALL);
 
           // Post non-blocking receive for this buffer on this MeshBlock
-          void *rptr = fp32_bufs ? static_cast<void*>(BufRowPtr<float>(recvbuf[n].flux, m))
+          void *rptr = fp32_bufs
+              ? static_cast<void*>(BufRowPtr<float>(recvbuf[n].flux, m))
                                  : static_cast<void*>(recv_ptr.data());
           int ierr = MPI_Irecv(rptr, data_size, BufMPIType(fp32_bufs), drank, tag,
                                comm_flux, &(recvbuf[n].flux_req[m]));
@@ -356,9 +357,11 @@ TaskStatus MeshBoundaryValuesCC::InitFluxRecv(const int nvars) {
 // explicit instantiations: Real for every module, float for fp32 radiation storage
 
 template TaskStatus MeshBoundaryValuesCC::PackAndSendFluxCC<Real>(DvceFaceFld5D<Real> &);
-template TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxCC<Real>(DvceFaceFld5D<Real> &);
+template TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxCC<Real>(
+    DvceFaceFld5D<Real> &);
 #if RAD_REAL_IS_FLOAT
-template TaskStatus MeshBoundaryValuesCC::PackAndSendFluxCC<float>(DvceFaceFld5D<float> &);
+template TaskStatus MeshBoundaryValuesCC::PackAndSendFluxCC<float>(
+    DvceFaceFld5D<float> &);
 template TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxCC<float>(
     DvceFaceFld5D<float> &);
 #endif

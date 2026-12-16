@@ -481,18 +481,15 @@ void Radiation::AssembleRadOpsplitTasks(
   TaskID recvf = ts->AddTask(&Radiation::RecvFlux, this, sendf);
   TaskID rkupd = ts->AddTask(&Radiation::RKUpdate, this, recvf);
   TaskID src   = ts->AddTask(&Radiation::RadSrcTerms, this, rkupd);
-  TaskID coupl;
+  TaskID opac = src;
 #if ENABLE_NURATES
   if (use_nurates) {
-    TaskID opac = ts->AddTask(&Radiation::CalcOpacityNurates, this, src);
-    coupl = multi_freq ? ts->AddTask(&Radiation::MultiFreqRadFluidCoupling, this, opac)
-                       : ts->AddTask(&Radiation::RadFluidCoupling, this, opac);
-  } else
-#endif
-  {
-    coupl = multi_freq ? ts->AddTask(&Radiation::MultiFreqRadFluidCoupling, this, src)
-                       : ts->AddTask(&Radiation::RadFluidCoupling, this, src);
+    opac = ts->AddTask(&Radiation::CalcOpacityNurates, this, src);
   }
+#endif
+  TaskID coupl = multi_freq
+      ? ts->AddTask(&Radiation::MultiFreqRadFluidCoupling, this, opac)
+      : ts->AddTask(&Radiation::RadFluidCoupling, this, opac);
   TaskID resti = ts->AddTask(&Radiation::RestrictI, this, coupl);
   TaskID sendi = ts->AddTask(&Radiation::SendI, this, resti);
   TaskID recvi = ts->AddTask(&Radiation::RecvI, this, sendi);

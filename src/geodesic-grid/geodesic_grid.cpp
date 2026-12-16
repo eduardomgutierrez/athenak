@@ -339,7 +339,8 @@ GeodesicGrid::GeodesicGrid(int nlev, bool rotate, bool fluxes) :
           int n2 = indn.h_view(n,nb), nb2 = indne.h_view(n,nb);
           if (n2 < n) continue;
           for (int d=0; d<3; ++d) {
-            Real avg = 0.5*(unit_flux_cart.h_view(n,nb,d) - unit_flux_cart.h_view(n2,nb2,d));
+            Real avg = 0.5*(unit_flux_cart.h_view(n,nb,d)
+                            - unit_flux_cart.h_view(n2,nb2,d));
             unit_flux_cart.h_view(n,nb,d) = avg;
             unit_flux_cart.h_view(n2,nb2,d) = -avg;
           }

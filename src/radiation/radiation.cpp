@@ -454,6 +454,16 @@ Radiation::Radiation(MeshBlockPack *ppack, ParameterInput *pin) :
               << "implemented for the closed log grid of nurates only." << std::endl;
     std::exit(EXIT_FAILURE);
   }
+  // NeutrinoFreqFluxes conserves number per ray.  That is right for geometry = adm,
+  // where i0 = sqrt(gamma) I has an explicit geometric source, but on the stationary
+  // cks background i0 = n^0 n_0 I already carries the Killing energy, so a number-
+  // conserving shift would redshift the spectrum a second time.
+  if (!use_adm_geometry && multi_freq && use_nurates && freq_fluxes) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "use_nurates with multi_freq on geometry = cks requires "
+              << "<radiation>/freq_fluxes = false" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   if (!use_adm_geometry && pmy_pack->pz4c != nullptr) {
     std::cout << "### WARNING in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<radiation>/geometry = cks with <z4c>: transport ignores the evolved "

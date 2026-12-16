@@ -539,18 +539,27 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   }
 
   if (prad != nullptr) {
+    // MeshBlock m of whichever array holds the radiation data: only that one is
+    // allocated to nmb blocks, so only that one may be subviewed
+    const bool c32 = prad->restart_compact;
+    auto RadBlock = [&](int m, const void *&p, size_t &cnt) {
+      if (c32) {
+        auto v = Kokkos::subview(outarray_rad32, m, Kokkos::ALL, Kokkos::ALL,
+                                 Kokkos::ALL, Kokkos::ALL);
+        p = v.data(); cnt = v.size();
+      } else {
+        auto v = Kokkos::subview(outarray_rad, m, Kokkos::ALL, Kokkos::ALL,
+                                 Kokkos::ALL, Kokkos::ALL);
+        p = v.data(); cnt = v.size();
+      }
+    };
     for (int m=0;  m<noutmbs_max; ++m) {
       // every rank has a MB to write, so write collectively
       if (m < noutmbs_min) {
         // get ptr to cell-centered MeshBlock data
-        auto mbptr = Kokkos::subview(outarray_rad, m, Kokkos::ALL, Kokkos::ALL,
-                                     Kokkos::ALL, Kokkos::ALL);
-        auto mbptr32 = Kokkos::subview(outarray_rad32, m, Kokkos::ALL, Kokkos::ALL,
-                                       Kokkos::ALL, Kokkos::ALL);
-        const bool c32 = prad->restart_compact;
-        const void *mbdata = c32 ? static_cast<const void*>(mbptr32.data()) :
-                                   static_cast<const void*>(mbptr.data());
-        size_t mbcnt = c32 ? mbptr32.size() : mbptr.size();
+        const void *mbdata;
+        size_t mbcnt;
+        RadBlock(m, mbdata, mbcnt);
         if (resfile.Write_any_type_at_all(mbdata,mbcnt,myoffset,c32 ? "float" : "Real",
                                           single_file_per_rank) != mbcnt) {
           std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
@@ -563,14 +572,9 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       // some ranks are finished writing, so use non-collective write
       } else if (m < pm->nmb_thisrank) {
         // get ptr to MeshBlock data
-        auto mbptr = Kokkos::subview(outarray_rad, m, Kokkos::ALL, Kokkos::ALL,
-                                     Kokkos::ALL, Kokkos::ALL);
-        auto mbptr32 = Kokkos::subview(outarray_rad32, m, Kokkos::ALL, Kokkos::ALL,
-                                       Kokkos::ALL, Kokkos::ALL);
-        const bool c32 = prad->restart_compact;
-        const void *mbdata = c32 ? static_cast<const void*>(mbptr32.data()) :
-                                   static_cast<const void*>(mbptr.data());
-        size_t mbcnt = c32 ? mbptr32.size() : mbptr.size();
+        const void *mbdata;
+        size_t mbcnt;
+        RadBlock(m, mbdata, mbcnt);
         if (resfile.Write_any_type_at(mbdata,mbcnt,myoffset,c32 ? "float" : "Real",
                                       single_file_per_rank) != mbcnt) {
           std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
