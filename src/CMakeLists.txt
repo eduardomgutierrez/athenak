@@ -255,6 +255,23 @@ if (ENABLE_NURATES)
     )
 endif()
 
+# Selective large register file (256 reg) for the kernels that benefit; everything
+# else keeps the default so simple memory-bound kernels do not lose occupancy
+# (same block as the m1-speedup tree, used by batchtools configure-speed.sh).
+if (DEFINED ATHENA_GRF_LARGE_FILES)
+  message(STATUS "large-GRF (256 reg) files: ${ATHENA_GRF_LARGE_FILES}")
+  set_source_files_properties(${ATHENA_GRF_LARGE_FILES}
+      PROPERTIES COMPILE_OPTIONS
+      "-Xsycl-target-backend=spir64_gen;-options -ze-opt-large-register-file")
+endif()
+# Optional extra per-file compile options (appended after CMAKE_CXX_FLAGS, so they can
+# override a global flag for these files only), e.g. to re-enable sycl-opt there.
+if (DEFINED ATHENA_EXTRA_OPT_FILES AND DEFINED ATHENA_EXTRA_OPT_FLAGS)
+  message(STATUS "extra options ${ATHENA_EXTRA_OPT_FLAGS} for: ${ATHENA_EXTRA_OPT_FILES}")
+  set_property(SOURCE ${ATHENA_EXTRA_OPT_FILES} APPEND PROPERTY COMPILE_OPTIONS
+      ${ATHENA_EXTRA_OPT_FLAGS})
+endif()
+
 # custom problem generator to be included in compile
 # specify on command line using '-D PROBLEM=file' where 'file' is name of file in
 # pgen/ directory (not including .cpp extension)
