@@ -110,7 +110,28 @@ void RestartOutput::LoadOutputData(Mesh *pm) {
     Kokkos::deep_copy(outfield.x3f, Kokkos::subview(pmhd->b0.x3f, std::make_pair(0,nmb),
                       Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));
   }
-  if (prad != nullptr) {
+  if (prad != nullptr && prad->restart_compact) {
+    // fp32, interior cells only: mirror i0 to the host, then pack the interior
+    const int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
+    const int oi = indcs.ng, oj = (nout2 > 1) ? indcs.ng : 0;
+    const int ok = (nout3 > 1) ? indcs.ng : 0;
+    Kokkos::realloc(outarray_rad, 1, 1, 1, 1, 1);
+    Kokkos::realloc(outarray_rad32, nmb, nrad, nx3, nx2, nx1);
+    auto i0_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(),
+                  Kokkos::subview(prad->i0, std::make_pair(0,nmb), Kokkos::ALL,
+                                  Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));
+    for (int m=0; m<nmb; ++m) {
+      for (int n=0; n<nrad; ++n) {
+        for (int k=0; k<nx3; ++k) {
+          for (int j=0; j<nx2; ++j) {
+            for (int i=0; i<nx1; ++i) {
+              outarray_rad32(m,n,k,j,i) = static_cast<float>(i0_h(m,n,k+ok,j+oj,i+oi));
+            }
+          }
+        }
+      }
+    }
+  } else if (prad != nullptr) {
     Kokkos::realloc(outarray_rad, nmb, nrad, nout3, nout2, nout1);
 #if RAD_REAL_IS_FLOAT
     {
@@ -311,8 +332,13 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
     data_size += nout1*(nout2+1)*nout3*sizeof(Real);    // mhd b0.x2f
     data_size += nout1*nout2*(nout3+1)*sizeof(Real);    // mhd b0.x3f
   }
+  // bytes of radiation i0 per MeshBlock (compact: fp32, interior cells only)
+  IOWrapperSizeT rad_bytes = 0;
   if (prad != nullptr) {
-    data_size += nout1*nout2*nout3*nrad*sizeof(Real);   // radiation i0
+    rad_bytes = prad->restart_compact ?
+        static_cast<IOWrapperSizeT>(indcs.nx1)*indcs.nx2*indcs.nx3*nrad*sizeof(float) :
+        static_cast<IOWrapperSizeT>(nout1)*nout2*nout3*nrad*sizeof(Real);
+    data_size += rad_bytes;   // radiation i0
   }
   if (pradm1 != nullptr) {
     data_size += nout1*nout2*nout3*nradm1*sizeof(Real);   // radiation m1 u0
@@ -519,8 +545,13 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
         // get ptr to cell-centered MeshBlock data
         auto mbptr = Kokkos::subview(outarray_rad, m, Kokkos::ALL, Kokkos::ALL,
                                      Kokkos::ALL, Kokkos::ALL);
-        size_t mbcnt = mbptr.size();
-        if (resfile.Write_any_type_at_all(mbptr.data(),mbcnt,myoffset,"Real",
+        auto mbptr32 = Kokkos::subview(outarray_rad32, m, Kokkos::ALL, Kokkos::ALL,
+                                       Kokkos::ALL, Kokkos::ALL);
+        const bool c32 = prad->restart_compact;
+        const void *mbdata = c32 ? static_cast<const void*>(mbptr32.data()) :
+                                   static_cast<const void*>(mbptr.data());
+        size_t mbcnt = c32 ? mbptr32.size() : mbptr.size();
+        if (resfile.Write_any_type_at_all(mbdata,mbcnt,myoffset,c32 ? "float" : "Real",
                                           single_file_per_rank) != mbcnt) {
           std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
           << std::endl << "cell-centered rad data not written correctly to rst file, "
@@ -534,8 +565,13 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
         // get ptr to MeshBlock data
         auto mbptr = Kokkos::subview(outarray_rad, m, Kokkos::ALL, Kokkos::ALL,
                                      Kokkos::ALL, Kokkos::ALL);
-        size_t mbcnt = mbptr.size();
-        if (resfile.Write_any_type_at(mbptr.data(),mbcnt,myoffset,"Real",
+        auto mbptr32 = Kokkos::subview(outarray_rad32, m, Kokkos::ALL, Kokkos::ALL,
+                                       Kokkos::ALL, Kokkos::ALL);
+        const bool c32 = prad->restart_compact;
+        const void *mbdata = c32 ? static_cast<const void*>(mbptr32.data()) :
+                                   static_cast<const void*>(mbptr.data());
+        size_t mbcnt = c32 ? mbptr32.size() : mbptr.size();
+        if (resfile.Write_any_type_at(mbdata,mbcnt,myoffset,c32 ? "float" : "Real",
                                       single_file_per_rank) != mbcnt) {
           std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                     << std::endl << "cell-centered rad data not written correctly"
@@ -545,7 +581,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
         myoffset += data_size;
       }
     }
-    offset_myrank += nout1*nout2*nout3*nrad*sizeof(Real);   // radiation i0
+    offset_myrank += rad_bytes;   // radiation i0
     myoffset = offset_myrank;
   }
 

@@ -61,7 +61,7 @@ TaskStatus Radiation::RadFluidCoupling(Driver *pdriver, int stage) {
   bool &are_units_enabled_ = are_units_enabled;
   bool &is_compton_enabled_ = is_compton_enabled;
   bool &fixed_fluid_ = fixed_fluid;
-  bool &affect_fluid_ = affect_fluid;
+  bool affect_fluid_ = affect_fluid && FluidStage(pdriver, stage);
 
   // Extract coordinate/excision data
   auto &coord = pmy_pack->pcoord->coord_data;
@@ -118,7 +118,7 @@ TaskStatus Radiation::RadFluidCoupling(Driver *pdriver, int stage) {
   }
 
   // Extract timestep
-  Real dt_ = (pdriver->beta[stage-1])*(pmy_pack->pmesh->dt);
+  Real dt_ = StageBeta(pdriver, stage)*(pmy_pack->pmesh->dt);
 
   // Call ConsToPrim over active zones prior to source term application
   if (!(fixed_fluid_)) {

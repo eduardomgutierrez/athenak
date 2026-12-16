@@ -94,7 +94,7 @@ TaskStatus Radiation::ChiralSources_(Driver *pdriver, int stage) {
   auto &bcc0_ = pmy_pack->pmhd->bcc0;
 
   // stage-weighted timestep, as in radiation_source_nurates.cpp
-  const Real dt_ = (pdriver->beta[stage-1])*(pmy_pack->pmesh->dt);
+  const Real dt_ = StageBeta(pdriver, stage)*(pmy_pack->pmesh->dt);
   const bool gamma_m_on_ = chiral_gamma_m;
 
   par_for("rad_chiral_sources", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,

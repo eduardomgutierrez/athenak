@@ -284,7 +284,8 @@ void SphericalSurface::UpdateInterpolationOnMeshChange() {
 void SphericalSurface::SetInterpolationWeights() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   auto &size = pmy_pack->pmb->mb_size;
-  int &ng = indcs.ng;
+  // stencil half-width: <mesh>/nghost unless restricted by ng_interp (see header)
+  int ng = (ng_interp > 0 && ng_interp < indcs.ng) ? ng_interp : indcs.ng;
 
   auto &iindcs = interp_indcs;
   auto &iwghts = interp_wghts;
@@ -362,7 +363,7 @@ void SphericalSurface::InterpolateToSphere(int var_ind,
   int &is = indcs.is;
   int &js = indcs.js;
   int &ks = indcs.ks;
-  int &ng = indcs.ng;
+  int ng = (ng_interp > 0 && ng_interp < indcs.ng) ? ng_interp : indcs.ng;
   int nang1 = npoints - 1;
   int v = var_ind;
 

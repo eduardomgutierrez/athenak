@@ -41,9 +41,9 @@ TaskStatus Radiation::RKUpdate(Driver *pdriver, int stage) {
   bool &multi_d = pmy_pack->pmesh->multi_d;
   bool &three_d = pmy_pack->pmesh->three_d;
 
-  Real &gam0 = pdriver->gam0[stage-1];
-  Real &gam1 = pdriver->gam1[stage-1];
-  Real beta_dt = (pdriver->beta[stage-1])*(pmy_pack->pmesh->dt);
+  Real gam0 = StageGam0(pdriver, stage);
+  Real gam1 = StageGam1(pdriver, stage);
+  Real beta_dt = StageBeta(pdriver, stage)*(pmy_pack->pmesh->dt);
 
   auto &i0_ = i0;
   auto &i1_ = i1;

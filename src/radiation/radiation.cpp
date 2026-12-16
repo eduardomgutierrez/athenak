@@ -9,6 +9,7 @@
 #include <float.h>
 
 #include <iostream>
+#include <type_traits>
 #include <algorithm> // max
 #include <string>
 
@@ -542,11 +543,59 @@ Radiation::Radiation(MeshBlockPack *ppack, ParameterInput *pin) :
     Kokkos::realloc(coarse_i0,nmb,nspecies*nfreq*prgeo->nangles,nccells3,nccells2,nccells1);
   }
 
+  opsplit = pin->GetOrAddBoolean("radiation", "opsplit", false);
+  if (opsplit && (!pin->DoesBlockExist("adm") || (rad_source && backreact_chiral))) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "<radiation>/opsplit requires dynamical GR (<adm>) and "
+              << "backreact_chiral = false" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  if (opsplit && global_variable::my_rank == 0) {
+    std::cout << "Radiation: operator split (2-stage IMEX after the main integrator, "
+              << "as RadiationM1)" << std::endl;
+  }
+
   // allocate boundary buffers for conserved (cell-centered) variables
   pbval_i = new MeshBoundaryValuesCC(ppack, pin, false);
   // with RAD_FP32_ENABLED the intensities are float: pack and send them as floats
   pbval_i->fp32_bufs = !std::is_same<RadReal, Real>::value;
+  // ghost layers exchanged for the intensities.  Z4c needs <mesh>/nghost=4, but the
+  // radiation stencil only reads 2 (PLM) or 3 (PPM/WENO), so exchanging fewer layers cuts
+  // the communication volume.  Layers beyond nghost_comm are never read.
+  {auto &indcs = pmy_pack->pmesh->mb_indcs;
+  std::string xr = pin->GetOrAddString("radiation","reconstruct","plm");
+  int ng_need = (xr == "dc" || xr == "plm") ? 2 : 3;
+  if (ppack->pmesh->multilevel) ng_need += (ng_need % 2);  // SMR/AMR: even depth
+  int ngc = pin->GetOrAddInteger("radiation","nghost_comm",indcs.ng);
+  if (ngc < ng_need || ngc > indcs.ng || (ppack->pmesh->multilevel && ngc % 2 != 0)) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "<radiation>/nghost_comm=" << ngc << " must be in ["
+              << ng_need << "," << indcs.ng << "] (and even with SMR/AMR) for "
+              << "reconstruct=" << xr << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  pbval_i->ng_comm = ngc;
+  if (global_variable::my_rank == 0 && ngc != indcs.ng) {
+    std::cout << "Radiation: exchanging " << ngc << " of " << indcs.ng
+              << " ghost layers for the intensities" << std::endl;
+  }}
   pbval_i->InitializeBuffers(nspecies*nfreq*prgeo->nangles);
+  // on by default with fp32 storage, where it is lossless; refused with fp64 storage
+  restart_compact = pin->GetOrAddBoolean("radiation", "restart_compact",
+                                         !std::is_same<RadReal, Real>::value);
+  if (restart_compact && std::is_same<RadReal, Real>::value) {
+    // with fp64 intensities the compact (fp32) restart would round them, so a restarted
+    // run would not reproduce the uninterrupted one
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "<radiation>/restart_compact=true needs fp32 intensity "
+              << "storage (-DAthena_RAD_FP32=ON); it would round fp64 intensities"
+              << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  if (global_variable::my_rank == 0 && restart_compact) {
+    std::cout << "Radiation: restart files hold fp32 intensities, interior cells only"
+              << std::endl;
+  }
   if (global_variable::my_rank == 0 && pbval_i->fp32_bufs) {
     std::cout << "Radiation: intensities stored and communicated in fp32 "
               << "(RAD_FP32_ENABLED)" << std::endl;

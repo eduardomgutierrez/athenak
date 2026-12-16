@@ -293,6 +293,28 @@ class Radiation {
   // container to hold names of TaskIDs
   RadiationTaskIDs id;
 
+  // Operator split (<radiation>/opsplit, ADM geometry only): instead of riding every
+  // stage of the main integrator, radiation runs after it in the driver's opsplit task
+  // lists with the 2-stage IMEX scheme RadiationM1 uses,
+  //   I^m = I^n + dt/2 [A(I^n) + S(I^m)],  I^{n+1} = I^n + dt [A(I^m) + S(I^{n+1})],
+  // with the fluid fixed in both stages and the stage-2 (full dt) source fed back once.
+  bool opsplit = false;
+  // restart_compact: write/read the intensities in restarts as fp32, interior cells
+  // only (ghosts are refilled by InitBoundaryValuesAndPrimitives on restart). ~3.9x
+  // smaller files for 32^3 MeshBlocks with nghost=4. Default true in fp32 builds (the
+  // file then holds exactly the stored values); fp64 builds refuse it.  Such files are
+  // read only by fp32 builds; restart_compact = false writes the interchangeable layout.
+  bool restart_compact = false;
+  // stage weights: u = gam0*i0 + gam1*i1 + beta*dt*L
+  Real StageBeta(Driver *d, int stage) const;
+  Real StageGam0(Driver *d, int stage) const;
+  Real StageGam1(Driver *d, int stage) const;
+  // whether this stage's fluid-coupling increment is applied to the fluid
+  bool FluidStage(Driver *d, int stage) const;
+  TaskStatus NoOp(Driver *d, int stage) {return TaskStatus::complete;}
+  TaskStatus PrepareGeometryOpsplit(Driver *d, int stage);
+  void AssembleRadOpsplitTasks(std::map<std::string, std::shared_ptr<TaskList>> tl);
+
   // functions...
   void AssembleRadTasks(std::map<std::string, std::shared_ptr<TaskList>> tl);
   // ...in "before_stagen_tl" task list

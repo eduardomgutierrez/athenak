@@ -267,7 +267,13 @@ void MeshRefinement::InitRecvAMR(int nleaf) {
   // Sync dual array
   recvbuf.template modify<HostMemSpace>();
   recvbuf.template sync<DevExeSpace>();
-  // Note: No need to reallocate recv_data buffer as it is fixed length
+  // recv_data is a fixed-length buffer (see MeshRefinement ctor), possibly capped by
+  // <mesh_refinement>/lb_buffer_nmb; grow it (never shrink) if this cycle needs more.
+  {
+    std::int64_t need = 0;  // summed in 64 bit: the int offsets wrap past INT_MAX
+    for (int n=0; n<nmb_recv; ++n) {need += recvbuf.h_view(n).cnt;}
+    GrowAMRBuffer(recv_data, need, "recv");
+  }
 
   // Step 3. (InitRecvAMR)
   // loop over new MBs on this rank, post non-blocking recvs
@@ -525,7 +531,12 @@ void MeshRefinement::PackAndSendAMR(int nleaf) {
   // Sync dual array
   sendbuf.template modify<HostMemSpace>();
   sendbuf.template sync<DevExeSpace>();
-  // Note: No need to reallocate send_date as it is fixed length
+  // send_data is a fixed-length buffer, possibly capped by lb_buffer_nmb; grow if needed.
+  {
+    std::int64_t need = 0;  // summed in 64 bit: the int offsets wrap past INT_MAX
+    for (int n=0; n<nmb_send; ++n) {need += sendbuf.h_view(n).cnt;}
+    GrowAMRBuffer(send_data, need, "send");
+  }
 
   // Step 3. (PackAndSendAMR)
   // Pack data into send buffers in parallel

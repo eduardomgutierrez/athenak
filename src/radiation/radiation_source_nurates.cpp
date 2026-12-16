@@ -47,7 +47,7 @@ TaskStatus Radiation::RadFluidCouplingNurates(Driver *pdriver, int stage) {
   bool &is_hydro_enabled_ = is_hydro_enabled;
   bool &is_mhd_enabled_ = is_mhd_enabled;
   bool &is_compton_enabled_ = is_compton_enabled;
-  bool &affect_fluid_ = affect_fluid;
+  bool affect_fluid_ = affect_fluid && FluidStage(pdriver, stage);
   bool &evolve_ye_ = evolve_ye;
   int ye_source_model_ = ye_source_model;
   bool &backreact_chiral_ = backreact_chiral;
@@ -82,7 +82,7 @@ TaskStatus Radiation::RadFluidCouplingNurates(Driver *pdriver, int stage) {
     w0_ = pmy_pack->pmhd->w0;
   }
 
-  Real dt_ = (pdriver->beta[stage-1])*(pmy_pack->pmesh->dt);
+  Real dt_ = StageBeta(pdriver, stage)*(pmy_pack->pmesh->dt);
 
   auto &nurates_eta_1_ = nurates_eta_1;
   auto &nurates_eta_0_ = nurates_eta_0;
@@ -402,7 +402,7 @@ TaskStatus Radiation::MultiFreqRadFluidCouplingNurates(Driver *pdriver, int stag
   auto &size = pmy_pack->pmb->mb_size;
   bool &is_hydro_enabled_ = is_hydro_enabled;
   bool &is_mhd_enabled_ = is_mhd_enabled;
-  bool &affect_fluid_ = affect_fluid;
+  bool affect_fluid_ = affect_fluid && FluidStage(pdriver, stage);
   bool &evolve_ye_ = evolve_ye;
   bool &backreact_chiral_ = backreact_chiral;
 
@@ -438,7 +438,7 @@ TaskStatus Radiation::MultiFreqRadFluidCouplingNurates(Driver *pdriver, int stag
     w0_ = pmy_pack->pmhd->w0;
   }
 
-  Real dt_ = (pdriver->beta[stage-1])*(pmy_pack->pmesh->dt);
+  Real dt_ = StageBeta(pdriver, stage)*(pmy_pack->pmesh->dt);
   auto &eta_1_f_ = nurates_eta_1_freq;
   auto &abs_1_f_ = nurates_abs_1_freq;
   auto &scat_1_f_ = nurates_scat_1_freq;

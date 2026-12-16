@@ -82,6 +82,11 @@ class SphericalSurface {
   DualArray2D<int>
       interp_indcs;  // indices of MeshBlock and zones therein for interp
   DualArray3D<Real> interp_wghts;  // weights for interpolation
+  // Lagrange stencil half-width (2*ng_interp points per direction); <= 0 means
+  // <mesh>/nghost.  Set it below nghost for fields whose outer ghost layers are not
+  // exchanged (radiation with <radiation>/nghost_comm), then call
+  // SetInterpolationWeights().
+  int ng_interp = -1;
 
   void SetInterpolationCoordinates();  // set indexing for interpolation
   void SetInterpolationIndices();      // set indexing for interpolation

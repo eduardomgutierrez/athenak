@@ -244,6 +244,10 @@ void MeshBlockPack::AddPhysics(ParameterInput *pin) {
     if (!(pin->DoesBlockExist("adm"))) {
       prad->AssembleRadTasks(tl_map);
     }
+    // operator-split radiation with dynamical GR: its own (opsplit) task lists
+    if (prad->opsplit) {
+      prad->AssembleRadOpsplitTasks(tl_map);
+    }
   } else {
     prad = nullptr;
   }

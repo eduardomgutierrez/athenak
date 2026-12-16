@@ -136,6 +136,9 @@ class MeshRefinement {
   void UnpackAMRBuffersCC(DvceArray5D<T> &a, DvceArray5D<T> &ca, int ncc,int nfc);
   void UnpackAMRBuffersFC(DvceFaceFld4D<Real> &b,DvceFaceFld4D<Real> &cb,int ncc,int nfc);
   void ClearSendAMR();
+#if MPI_PARALLEL_ENABLED
+  void GrowAMRBuffer(DvceArray1D<Real> &buf, std::int64_t need, const char *which);
+#endif
 
   // initialize interpolation weights
   void InitInterpWghts();

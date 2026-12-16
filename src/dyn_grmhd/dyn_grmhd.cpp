@@ -264,7 +264,8 @@ void DynGRMHDPS<EOSPolicy, ErrorPolicy>::QueueDynGRMHDTasks() {
   // After time integrator task list.  The M1 solver is operator-split and writes u0
   // once the integrator has finished, so the conserved variables need one more round
   // of communication, physical BCs and con2prim before the next cycle sees them.
-  if (pradm1 != nullptr) {
+  // The same holds for operator-split Boltzmann radiation (<radiation>/opsplit).
+  if (pradm1 != nullptr || (prad != nullptr && prad->opsplit)) {
     pnr->QueueTask(&MHD::InitRecvU, pmhd, MHD_URecv, "MHD_URecv",
                    Task_AfterTimeIntegrator);
     pnr->QueueTask(&MHD::RestrictU, pmhd, MHD_RestU, "MHD_RestU",
@@ -285,7 +286,25 @@ void DynGRMHDPS<EOSPolicy, ErrorPolicy>::QueueDynGRMHDTasks() {
                    Task_AfterTimeIntegrator, {MHD_C2P});
   }
 
-  if (prad != nullptr) {
+  if (prad != nullptr && prad->opsplit) {
+    // Operator-split radiation runs in the driver's opsplit task lists (see
+    // Radiation::AssembleRadOpsplitTasks).  Within the main integrator it only supplies
+    // its stress-energy to Z4c (from I^n, as RadiationM1::SetTmunu does); the no-op
+    // tasks keep the optional dependencies of MHD_RestU and MHD_C2P resolvable.
+    if (pz4c != nullptr) {
+      // SetTmunu reads the tetrad and metric arrays, so rebuild the geometry at the start
+      // of each stage as the unsplit path does: after AMR moves or creates MeshBlocks the
+      // split update (which rebuilds it at its first stage) has not run on them yet.
+      pnr->QueueTask(&radiation::Radiation::PrepareGeometryTask, prad, Rad_PrepGeom,
+              "Rad_PrepGeom", Task_Start);
+      pnr->QueueTask(&radiation::Radiation::SetTmunu, prad, Rad_SetTmunu,
+            "Rad_SetTmunu", Task_Run, {MHD_SetTmunu});
+    }
+    pnr->QueueTask(&radiation::Radiation::NoOp, prad, Rad_Coupl, "Rad_Coupl", Task_Run);
+    pnr->QueueTask(&radiation::Radiation::NoOp, prad, Rad_Chiral, "Rad_Chiral", Task_Run);
+    pnr->QueueTask(&radiation::Radiation::NoOp, prad, Rad_Prolong, "Rad_Prolong",
+            Task_Run);
+  } else if (prad != nullptr) {
     // Start tasks
     pnr->QueueTask(&radiation::Radiation::InitRecv, prad, Rad_Recv, "Rad_Recv", Task_Start);
     // A start task, so it reads this stage's ADM fields before Z4c_Z4c2ADM replaces them

@@ -208,6 +208,9 @@ class MeshBoundaryValues {
   // is double (radiation with RAD_FP32_ENABLED): buffers then carry floats and MPI uses
   // MPI_FLOAT.  Set by the owner right after construction, before any InitRecv.
   bool fp32_bufs = false;
+  // number of ghost layers exchanged/prolongated (CC only); <= 0 means <mesh>/nghost.
+  // Must be set before InitializeBuffers.
+  int ng_comm = -1;
 
 #if MPI_PARALLEL_ENABLED
   // unique MPI communicators for each case (variables/fluxes)

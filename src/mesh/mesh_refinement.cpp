@@ -13,6 +13,7 @@
 //! called in main() *after* physics modules are added
 
 #include <cstdint>   // int32_t
+#include <limits>    // numeric_limits
 #include <iostream>
 #include <cmath>     // abs
 #include <algorithm> // sort
@@ -125,7 +126,16 @@ MeshRefinement::MeshRefinement(Mesh *pm, ParameterInput *pin) :
   int ncells = (pm->mb_indcs.nx1 + 2*pm->mb_indcs.ng);
   if (pm->multi_d) ncells *= (pm->mb_indcs.nx2 + 2*pm->mb_indcs.ng);
   if (pm->three_d) ncells *= (pm->mb_indcs.nx3 + 2*pm->mb_indcs.ng);
-  int ndata = nmb*(ncc_tosend + nfc_tosend)*ncells;
+  // <mesh_refinement>/lb_buffer_nmb caps the number of MeshBlocks the fixed-length
+  // buffers hold (default: all MBs on the rank, as before).  With multi-group S_N
+  // radiation each buffer costs ~(nspecies*nfreq*nangles)*ncells*sizeof(Real) per MB,
+  // i.e. 3.5 GB/MB for 92x20x4, so the default doubles a rank's radiation footprint.
+  // A smaller cap is safe: GrowAMRBuffer() enlarges a buffer for a load-balancing step
+  // that migrates more MBs than it holds (at the cost of a one-off reallocation).
+  int nmb_buf = pin->GetOrAddInteger("mesh_refinement", "lb_buffer_nmb", nmb);
+  nmb_buf = std::max(1, std::min(nmb_buf, nmb));
+  std::int64_t ndata = static_cast<std::int64_t>(nmb_buf)*(ncc_tosend + nfc_tosend)*
+                       static_cast<std::int64_t>(ncells);
   // Only adaptive refinement redistributes MeshBlocks; with static refinement these
   // would be two idle copies of every field (dominant for multi-group radiation).
   if (pm->adaptive) {
@@ -1518,3 +1528,29 @@ MR_INSTANTIATE_CC(Real)
 MR_INSTANTIATE_CC(float)
 #endif
 #undef MR_INSTANTIATE_CC
+
+#if MPI_PARALLEL_ENABLED
+//----------------------------------------------------------------------------------------
+//! \fn void MeshRefinement::GrowAMRBuffer()
+//! \brief Enlarge a fixed-length load-balancing data buffer if a step needs more than it
+//! holds (only possible when <mesh_refinement>/lb_buffer_nmb caps it).  Aborts if the
+//! step would exceed the int element offsets/counts used for packing and MPI.
+
+void MeshRefinement::GrowAMRBuffer(DvceArray1D<Real> &buf, std::int64_t need,
+                                   const char *which) {
+  if (need > static_cast<std::int64_t>(std::numeric_limits<int>::max())) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "AMR load-balance " << which << " data (" << need
+              << " elements) exceeds INT_MAX on rank " << global_variable::my_rank
+              << "; reduce max_nmb_per_rank or the number of radiation variables."
+              << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  if (need > static_cast<std::int64_t>(buf.extent(0))) {
+    std::cout << "AMR load-balance " << which << " buffer on rank "
+              << global_variable::my_rank << " grown from " << buf.extent(0) << " to "
+              << need << " elements" << std::endl;
+    Kokkos::realloc(buf, need);
+  }
+}
+#endif

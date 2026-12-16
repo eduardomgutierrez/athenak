@@ -24,6 +24,7 @@
 #include "hydro/hydro.hpp"
 #include "mhd/mhd.hpp"
 #include "radiation/radiation.hpp"
+#include "driver/driver.hpp"
 
 namespace radiation {
 //----------------------------------------------------------------------------------------
@@ -283,7 +284,7 @@ TaskStatus Radiation::RecvFlux(Driver *pdrive, int stage) {
 //! \brief Wrapper task list function to apply source terms to radiation field
 
 TaskStatus Radiation::RadSrcTerms(Driver *pdrive, int stage) {
-  Real beta_dt = (pdrive->beta[stage-1])*(pmy_pack->pmesh->dt);
+  Real beta_dt = StageBeta(pdrive, stage)*(pmy_pack->pmesh->dt);
 
   // Add physics source terms (must be computed from primitives)
   if (psrc != nullptr) psrc->ApplySrcTerms(i0, beta_dt);
@@ -419,6 +420,90 @@ TaskStatus Radiation::ClearRecv(Driver *pdrive, int stage) {
   }
 
   return TaskStatus::complete;
+}
+
+
+//----------------------------------------------------------------------------------------
+//! \fn Radiation::StageBeta/StageGam0/StageGam1/FluidStage
+//! \brief Stage weights.  Unsplit: those of the main integrator.  Operator split: the
+//! 2-stage IMEX scheme of RadiationM1 (radiation_m1_update.cpp), with i1 = I^n
+//! (CopyCons at stage 1), so stage s is I = I^n + beta_s*dt*[A + S], beta = {1/2, 1}.
+
+Real Radiation::StageBeta(Driver *d, int stage) const {
+  if (opsplit) return (stage == 1) ? 0.5 : 1.0;
+  return d->beta[stage-1];
+}
+Real Radiation::StageGam0(Driver *d, int stage) const {
+  if (opsplit) return 0.0;
+  return d->gam0[stage-1];
+}
+Real Radiation::StageGam1(Driver *d, int stage) const {
+  if (opsplit) return 1.0;
+  return d->gam1[stage-1];
+}
+// Split: the fluid is held fixed in both stages and only the final (full-dt) stage's
+// source is fed back, as RadiationM1 does (backreact && stage == 2).
+bool Radiation::FluidStage(Driver *d, int stage) const {
+  if (!opsplit) return true;
+  return stage == d->nopsplit_stages;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn TaskStatus Radiation::PrepareGeometryOpsplit
+//! \brief The spacetime is frozen at t^{n+1} during the split update, so the ADM tetrad
+//! is built once, at the first split stage.
+
+TaskStatus Radiation::PrepareGeometryOpsplit(Driver *d, int stage) {
+  if (stage != 1) return TaskStatus::complete;
+  return PrepareGeometryTask(d, stage);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void Radiation::AssembleRadOpsplitTasks
+//! \brief Operator-split radiation: the same task sequence as the NumericalRelativity
+//! (dyngr) queue, placed in the driver's opsplit task lists, which run after the main
+//! integrator has finished (cf. RadiationM1::AssembleRadiationM1Tasks).  The fluid
+//! conserved variables the coupling modifies are refreshed (comm, BCs, con2prim) in
+//! opsplit_after_timeintegrator by DynGRMHD.
+
+void Radiation::AssembleRadOpsplitTasks(
+    std::map<std::string, std::shared_ptr<TaskList>> tl) {
+  TaskID none(0);
+  auto &tb = tl["opsplit_before_stagen"];
+  auto &ts = tl["opsplit_stagen"];
+  auto &ta = tl["opsplit_after_stagen"];
+  tb->AddTask(&Radiation::InitRecv, this, none);
+
+  TaskID geom  = ts->AddTask(&Radiation::PrepareGeometryOpsplit, this, none);
+  TaskID copyi = ts->AddTask(&Radiation::CopyCons, this, geom);
+  TaskID flux  = ts->AddTask(&Radiation::CalculateFluxes, this, copyi);
+  TaskID sendf = ts->AddTask(&Radiation::SendFlux, this, flux);
+  TaskID recvf = ts->AddTask(&Radiation::RecvFlux, this, sendf);
+  TaskID rkupd = ts->AddTask(&Radiation::RKUpdate, this, recvf);
+  TaskID src   = ts->AddTask(&Radiation::RadSrcTerms, this, rkupd);
+  TaskID coupl;
+#if ENABLE_NURATES
+  if (use_nurates) {
+    TaskID opac = ts->AddTask(&Radiation::CalcOpacityNurates, this, src);
+    coupl = multi_freq ? ts->AddTask(&Radiation::MultiFreqRadFluidCoupling, this, opac)
+                       : ts->AddTask(&Radiation::RadFluidCoupling, this, opac);
+  } else
+#endif
+  {
+    coupl = multi_freq ? ts->AddTask(&Radiation::MultiFreqRadFluidCoupling, this, src)
+                       : ts->AddTask(&Radiation::RadFluidCoupling, this, src);
+  }
+  TaskID resti = ts->AddTask(&Radiation::RestrictI, this, coupl);
+  TaskID sendi = ts->AddTask(&Radiation::SendI, this, resti);
+  TaskID recvi = ts->AddTask(&Radiation::RecvI, this, sendi);
+  TaskID bcs   = ts->AddTask(&Radiation::ApplyPhysicalBCs, this, recvi);
+  TaskID prol  = ts->AddTask(&Radiation::Prolongate, this, bcs);
+  if (use_adm_geometry) {
+    ts->AddTask(&Radiation::NewTimeStep, this, prol);
+  }
+
+  TaskID csend = ta->AddTask(&Radiation::ClearSend, this, none);
+  ta->AddTask(&Radiation::ClearRecv, this, csend);
 }
 
 } // namespace radiation

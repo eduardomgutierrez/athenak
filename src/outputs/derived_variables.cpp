@@ -1429,6 +1429,79 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
   // densitised Eulerian sqrt(gamma) E (code units) and sqrt(gamma) N, the quantities
   // rad_m1_E and rad_m1_N hold; N is in fm^-3 on the nurates grid (e_mid in MeV, the
   // convention of the Ye coupling).  With geometry = cks they are n^0 n_0-weighted.
+  // rad_m1_moments from the Boltzmann intensities (see basetype_output.cpp): per species
+  // E = sum i0 dOmega, N = sum w_f i0 dOmega and F_i = sum i0 s_i dOmega, with s_i the
+  // covariant coordinate components of each ray's Eulerian direction (as in SetTmunu).
+  // With geometry = adm i0 = sqrt(gamma) I, so these are the densitised sqrt(gamma) E,
+  // sqrt(gamma) N (fm^-3) and sqrt(gamma) F_i that rad_m1_moments holds for M1.
+  // Layout: [E_0..E_{ns-1}, N_0.., Fx_0,Fy_0,Fz_0, Fx_1,...].
+  if (name.compare("rad_m1_moments") == 0 && pm->pmb_pack->pradm1 == nullptr &&
+      pm->pmb_pack->prad != nullptr) {
+    auto *prad = pm->pmb_pack->prad;
+    int nsp = prad->nspecies, nfrq = prad->nfreq, nang = prad->prgeo->nangles;
+    if (!prad->use_adm_geometry) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "rad_m1_moments from <radiation> needs geometry = adm"
+                << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+    Kokkos::realloc(derived_var, nmb_alloc, 5*nsp, n3, n2, n1);
+    auto dv = derived_var;
+    auto i0_ = prad->i0;
+    auto domega = prad->prgeo->solid_angles;
+    auto nh_c_ = prad->nh_c;
+    auto tet_c_ = prad->tet_c;
+    auto g_dd_ = prad->adm_g_dd_c;
+    DvceArray1D<Real> wbin("m1mom_wbin", nfrq);
+    auto wbin_h = Kokkos::create_mirror_view(wbin);
+    auto fg = Kokkos::create_mirror_view_and_copy(HostMemSpace(), prad->freq_grid);
+    for (int f = 0; f < nfrq; ++f) {
+      Real w = 1.0;
+      if (prad->multi_freq && nfrq > 1) {
+        Real lo = fg(f);
+        Real hi = (f < nfrq-1) ? fg(f+1) : fg(f)*fg(f)/fg(f-1);
+#if ENABLE_NURATES
+        w = prad->nurates_code_edens_to_eos/sqrt(lo*hi);
+#else
+        w = 1.0/sqrt(lo*hi);
+#endif
+      }
+      wbin_h(f) = w;
+    }
+    Kokkos::deep_copy(wbin, wbin_h);
+    par_for("rad_m1_moments_boltz", DevExeSpace(), 0, (nmb-1), 0, (n3-1), 0, (n2-1),
+            0, (n1-1), KOKKOS_LAMBDA(int m, int k, int j, int i) {
+      for (int isp = 0; isp < nsp; ++isp) {
+        Real e = 0.0, nn = 0.0, fd[3] = {0.0, 0.0, 0.0};
+        for (int n = 0; n < nang; ++n) {
+          Real we = 0.0, wn = 0.0;
+          for (int f = 0; f < nfrq; ++f) {
+            Real iv = i0_(m, (isp*nfrq + f)*nang + n, k, j, i);
+            we += iv;
+            wn += wbin(f)*iv;
+          }
+          Real dom = domega.d_view(n);
+          e  += we*dom;
+          nn += wn*dom;
+          Real su[3] = {0.0, 0.0, 0.0};
+          for (int a = 0; a < 3; ++a) {
+            for (int d = 0; d < 3; ++d) {
+              su[d] += tet_c_(m,a+1,d+1,k,j,i)*nh_c_.d_view(n,a+1);
+            }
+          }
+          for (int a = 0; a < 3; ++a) {
+            Real sl = 0.0;
+            for (int b = 0; b < 3; ++b) { sl += g_dd_(m,a,b,k,j,i)*su[b]; }
+            fd[a] += we*dom*sl;
+          }
+        }
+        dv(m, isp, k, j, i) = e;
+        dv(m, nsp + isp, k, j, i) = nn;
+        for (int a = 0; a < 3; ++a) { dv(m, 2*nsp + 3*isp + a, k, j, i) = fd[a]; }
+      }
+    });
+  }
+
   if (name.compare("nu_E") == 0 || name.compare("nu_N") == 0) {
     auto *prad = pm->pmb_pack->prad;
     const bool number = (name.compare("nu_N") == 0);

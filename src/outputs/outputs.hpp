@@ -21,7 +21,7 @@
     #error NHISTORY > NREDUCTION in outputs.hpp
 #endif
 
-#define NOUTPUT_CHOICES 181
+#define NOUTPUT_CHOICES 182
 // choices for output variables used in <ouput> blocks in input file
 // TO ADD MORE CHOICES:
 //   - add more strings to array below, change NOUTPUT_CHOICES above appropriately
@@ -136,6 +136,9 @@ static const char *var_choice[NOUTPUT_CHOICES] = {
 
   // Boltzmann radiation per species, for comparison with rad_m1_E/rad_m1_N (179-180)
   "nu_E", "nu_N",
+
+  // Z4c gauge only: lapse + shift (181); appended here (index 175 in the M1 trees)
+  "z4c_gauge",
 };
 
 
@@ -288,6 +291,7 @@ class BaseTypeOutput {
   HostArray5D<Real> outarray_hyd, outarray_mhd, outarray_rad, outarray_radm1,
                     outarray_force, outarray_z4c, outarray_adm;
   HostFaceFld4D<Real> outfield;  // FC output field on host
+  HostArray5D<float> outarray_rad32;  // compact (fp32, interior) restart intensities
   std::vector<int> noutmbs;   // with MPI, number of output MBs across all ranks
   int noutmbs_min;            // with MPI, minimum number of output MBs across all ranks
   int noutmbs_max;            // with MPI, maximum number of output MBs across all ranks

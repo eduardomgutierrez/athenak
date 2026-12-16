@@ -172,6 +172,13 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
        << std::endl << "Input file is likely missing corresponding block" << std::endl;
     exit(EXIT_FAILURE);
   }
+  if (ivar==181 && (pm->pmb_pack->pz4c == nullptr)) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+       << "Output of Z4c gauge requested in <output> block '"
+       << out_params.block_name << "' but Z4c object not constructed."
+       << std::endl << "Input file is likely missing a <z4c> block" << std::endl;
+    exit(EXIT_FAILURE);
+  }
   if (ivar==153 && (pm->pmb_pack->pgrav == nullptr)) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
        << "Output of gravity potential requested in <output> block '"
@@ -183,8 +190,11 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
   // 172-174 (u_t, win_Vi, r_sph) are not radiation variables. 175 is rad_m1_opac, the
   // cme-multifreq spelling of the grouped opacity output, which sits after largesim's
   // block but dereferences pradm1 exactly the same way, so it is guarded here too.
+  // rad_m1_moments is also served by the Boltzmann solver (boltz_m1_moments, below).
   if (((((ivar>=154) && (ivar<172))) || ivar==175) &&
-      (pm->pmb_pack->pradm1 == nullptr)) {
+      (pm->pmb_pack->pradm1 == nullptr) &&
+      !(out_params.variable.compare("rad_m1_moments") == 0 &&
+        pm->pmb_pack->prad != nullptr)) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
        << "Output of radiation m1 variables requested in <output> block '"
        << out_params.block_name << "' but radiation M1 object not constructed."
@@ -710,6 +720,13 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
       }
     }
 
+    // z4c gauge variables only (lapse + shift, no other Z4c evolved fields)
+    if (variable.compare("z4c_gauge") == 0) {
+      for (int v = z4c::Z4c::I_Z4C_ALPHA; v < z4c::Z4c::nz4c; ++v) {
+        outvars.emplace_back(z4c::Z4c::Z4c_names[v], v, &(pm->pmb_pack->pz4c->u0));
+      }
+    }
+
     // weyl scalars
     if (variable.compare("weyl") == 0) {
       outvars.emplace_back("weyl_rpsi4",0,&(pm->pmb_pack->pz4c->u_weyl));
@@ -798,9 +815,32 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
     outvars.emplace_back("pdens",0,&(derived_var));
   }
 
+  // rad_m1_moments with the Boltzmann solver (no <radiation_m1>): the same quantities,
+  // labels and order as the M1 output -- densitised Eulerian E (code), N (fm^-3) and
+  // covariant F_i per species, summed over groups and angles -- so analysis written for
+  // M1 runs reads Boltzmann runs unchanged.  See ComputeDerivedVariable.
+  const bool boltz_m1_moments = (out_params.variable.compare("rad_m1_moments") == 0 &&
+      pm->pmb_pack->pradm1 == nullptr && pm->pmb_pack->prad != nullptr);
+  if (boltz_m1_moments) {
+    int nsp = pm->pmb_pack->prad->nspecies;
+    out_params.contains_derived = true;
+    out_params.n_derived += 5*nsp;
+    for (int s = 0; s < nsp; ++s) {
+      outvars.emplace_back("E:" + std::to_string(s), s, &(derived_var));
+    }
+    for (int s = 0; s < nsp; ++s) {
+      outvars.emplace_back("N:" + std::to_string(s), nsp + s, &(derived_var));
+    }
+    for (int s = 0; s < nsp; ++s) {
+      outvars.emplace_back("Fx:" + std::to_string(s), 2*nsp + 3*s, &(derived_var));
+      outvars.emplace_back("Fy:" + std::to_string(s), 2*nsp + 3*s + 1, &(derived_var));
+      outvars.emplace_back("Fz:" + std::to_string(s), 2*nsp + 3*s + 2, &(derived_var));
+    }
+  }
+
   // radiation m1 lab energy density
   if (out_params.variable.compare("rad_m1_E") == 0 ||
-      out_params.variable.compare("rad_m1_moments") == 0) {
+      (out_params.variable.compare("rad_m1_moments") == 0 && !boltz_m1_moments)) {
     for (int nuidx = 0; nuidx < pm->pmb_pack->pradm1->nspecies; ++nuidx) {
       outvars.emplace_back(
           "E:" + std::to_string(nuidx),
@@ -811,7 +851,7 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
 
   // radiation m1 lab number density
   if (out_params.variable.compare("rad_m1_N") == 0 ||
-      out_params.variable.compare("rad_m1_moments") == 0) {
+      (out_params.variable.compare("rad_m1_moments") == 0 && !boltz_m1_moments)) {
     for (int nuidx = 0; nuidx < pm->pmb_pack->pradm1->nspecies; ++nuidx) {
       outvars.emplace_back(
           "N:" + std::to_string(nuidx),
@@ -822,7 +862,7 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
 
   // radiation m1 lab momentum density
   if (out_params.variable.compare("rad_m1_F") == 0 ||
-      out_params.variable.compare("rad_m1_moments") == 0) {
+      (out_params.variable.compare("rad_m1_moments") == 0 && !boltz_m1_moments)) {
     for (int nuidx = 0; nuidx < pm->pmb_pack->pradm1->nspecies; ++nuidx) {
       outvars.emplace_back(
           "Fx:" + std::to_string(nuidx),

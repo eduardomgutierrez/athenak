@@ -43,6 +43,8 @@
 #include "outputs.hpp"
 #include "z4c/z4c.hpp"
 #include "z4c/compact_object_tracker.hpp"
+#include "radiation/radiation.hpp"
+#include "bvals/bvals.hpp"
 
 namespace {
 //! \fn std::vector<Real> ParseRadii(ParameterInput *pin, const OutputParameters &op)
@@ -225,6 +227,20 @@ SphericalSurfaceOutput::SphericalSurfaceOutput(ParameterInput *pin, Mesh *pm,
   // can be switched off if not needed
   dump_weights = pin->GetOrAddBoolean(op.block_name, "weights", true);
   psurf = new SphericalSurface(pm->pmb_pack, ntheta, rad, xc, yc, zc, aopt);
+  // Radiation fields exchange only <radiation>/nghost_comm ghost layers; the outer ones
+  // are stale, so quantities derived from the intensities are interpolated with a stencil
+  // that stays within the exchanged layers.
+  auto *prad = pm->pmb_pack->prad;
+  const std::string &var = op.variable;
+  bool rad_var = (prad != nullptr) &&
+      ((var.compare("rad_m1_moments") == 0 && pm->pmb_pack->pradm1 == nullptr) ||
+       var.compare(0, 3, "nu_") == 0 ||
+       (var.compare(0, 3, "rad") == 0 && var.compare(0, 6, "rad_m1") != 0));
+  if (rad_var && prad->pbval_i->ng_comm > 0 &&
+      prad->pbval_i->ng_comm < pm->mb_indcs.ng) {
+    psurf->ng_interp = prad->pbval_i->ng_comm;
+    psurf->SetInterpolationWeights();
+  }
 }
 
 SphericalSurfaceOutput::~SphericalSurfaceOutput() { delete psurf; }

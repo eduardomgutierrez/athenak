@@ -256,8 +256,13 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     data_size_ += nout1*(nout2+1)*nout3*sizeof(Real);    // mhd b0.x2f
     data_size_ += nout1*nout2*(nout3+1)*sizeof(Real);    // mhd b0.x3f
   }
+  // bytes of radiation i0 per MeshBlock (compact: fp32, interior cells only)
+  IOWrapperSizeT rad_bytes = 0;
   if (prad != nullptr) {
-    data_size_ += nout1*nout2*nout3*nrad*sizeof(Real);   // rad i0
+    rad_bytes = prad->restart_compact ?
+        static_cast<IOWrapperSizeT>(indcs.nx1)*indcs.nx2*indcs.nx3*nrad*sizeof(float) :
+        static_cast<IOWrapperSizeT>(nout1)*nout2*nout3*nrad*sizeof(Real);
+    data_size_ += rad_bytes;   // rad i0
   }
   if (pradm1 != nullptr) {
     data_size_ += nout1*nout2*nout3*nradm1*sizeof(Real);   // radm1 u0
@@ -477,7 +482,49 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     myoffset = offset_myrank;
   }
 
-  if (prad != nullptr) {
+  if (prad != nullptr && prad->restart_compact) {
+    // fp32 intensities, interior cells only; ghosts stay zero here and are filled by
+    // the boundary exchange in Driver::InitBoundaryValuesAndPrimitives
+    const int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
+    const int oi = indcs.ng, oj = (nout2 > 1) ? indcs.ng : 0;
+    const int ok = (nout3 > 1) ? indcs.ng : 0;
+    HostArray5D<float> in32("i0_rst32", nmb, nrad, nx3, nx2, nx1);
+    for (int m=0;  m<noutmbs_max; ++m) {
+      if (m < noutmbs_min || m < pm->nmb_thisrank) {
+        auto mbptr = Kokkos::subview(in32, m, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
+                                     Kokkos::ALL);
+        size_t mbcnt = mbptr.size();
+        size_t got = (m < noutmbs_min) ?
+          resfile.Read_bytes_at_all(mbptr.data(), sizeof(float), mbcnt, myoffset,
+                                    single_file_per_rank) :
+          resfile.Read_bytes_at(mbptr.data(), sizeof(float), mbcnt, myoffset,
+                                single_file_per_rank);
+        if (got != mbcnt) {
+          std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                    << std::endl << "compact rad data not read correctly from rst file, "
+                    << "restart file is broken." << std::endl;
+          exit(EXIT_FAILURE);
+        }
+        myoffset += data_size;
+      }
+    }
+    HostArray5D<RadReal> i0_h("i0_rst", nmb, nrad, nout3, nout2, nout1);  // zero-init
+    for (int m=0; m<nmb; ++m) {
+      for (int n=0; n<nrad; ++n) {
+        for (int k=0; k<nx3; ++k) {
+          for (int j=0; j<nx2; ++j) {
+            for (int i=0; i<nx1; ++i) {
+              i0_h(m,n,k+ok,j+oj,i+oi) = static_cast<RadReal>(in32(m,n,k,j,i));
+            }
+          }
+        }
+      }
+    }
+    Kokkos::deep_copy(Kokkos::subview(prad->i0, std::make_pair(0,nmb), Kokkos::ALL,
+                      Kokkos::ALL, Kokkos::ALL, Kokkos::ALL), i0_h);
+    offset_myrank += rad_bytes;   // radiation i0
+    myoffset = offset_myrank;
+  } else if (prad != nullptr) {
     Kokkos::realloc(ccin, nmb, nrad, nout3, nout2, nout1);
     for (int m=0;  m<noutmbs_max; ++m) {
       // every rank has a MB to read, so read collectively
@@ -526,7 +573,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     Kokkos::deep_copy(Kokkos::subview(prad->i0, std::make_pair(0,nmb), Kokkos::ALL,
                       Kokkos::ALL, Kokkos::ALL, Kokkos::ALL), ccin);
 #endif
-    offset_myrank += nout1*nout2*nout3*nrad*sizeof(Real);   // radiation i0
+    offset_myrank += rad_bytes;   // radiation i0
     myoffset = offset_myrank;
   }
 
