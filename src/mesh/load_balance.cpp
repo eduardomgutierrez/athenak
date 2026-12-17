@@ -146,9 +146,11 @@ void MeshRefinement::InitRecvAMR(int nleaf) {
                    pmy_mesh->pmb_pack->pmhd->nscalars);
     nfc_tosend += 1;
   }
+  int nflt_tosend = 0;   // fp32 intensities, two per Real (AMRFloatReals)
   if (pmy_mesh->pmb_pack->prad != nullptr) {
-    ncc_tosend += (pmy_mesh->pmb_pack->prad->nspecies*pmy_mesh->pmb_pack->prad->nfreq*
-                   pmy_mesh->pmb_pack->prad->prgeo->nangles);
+    int nrad = pmy_mesh->pmb_pack->prad->nspecies*pmy_mesh->pmb_pack->prad->nfreq*
+               pmy_mesh->pmb_pack->prad->prgeo->nangles;
+    if (RAD_REAL_IS_FLOAT) {nflt_tosend += nrad;} else {ncc_tosend += nrad;}
   }
   if (pmy_mesh->pmb_pack->pradm1 != nullptr) {
     ncc_tosend += (pmy_mesh->pmb_pack->pradm1->nvarstot);
@@ -203,7 +205,9 @@ void MeshRefinement::InitRecvAMR(int nleaf) {
           recvbuf.h_view(rb_idx).cntfc = 3*cnx1*cnx2*cnx3 + cnx2*cnx3 +
                                           cnx1*cnx3 + cnx1*cnx2;
           recvbuf.h_view(rb_idx).cnt   = ncc_tosend*(recvbuf.h_view(rb_idx).cntcc) +
-                                         nfc_tosend*(recvbuf.h_view(rb_idx).cntfc);
+                                         nfc_tosend*(recvbuf.h_view(rb_idx).cntfc) +
+                                         AMRFloatReals(nflt_tosend,
+                                                       recvbuf.h_view(rb_idx).cntcc);
           recvbuf.h_view(rb_idx).lid   = newm - nmbs;
           recvbuf.h_view(rb_idx).use_coarse = false;
           if (rb_idx > 0) {
@@ -226,7 +230,9 @@ void MeshRefinement::InitRecvAMR(int nleaf) {
         recvbuf.h_view(rb_idx).cntcc = nx1*nx2*nx3;
         recvbuf.h_view(rb_idx).cntfc = 3*nx1*nx2*nx3 + nx2*nx3 + nx1*nx3 + nx1*nx2;
         recvbuf.h_view(rb_idx).cnt = ncc_tosend*(recvbuf.h_view(rb_idx).cntcc) +
-                                     nfc_tosend*(recvbuf.h_view(rb_idx).cntfc);
+                                     nfc_tosend*(recvbuf.h_view(rb_idx).cntfc) +
+                                     AMRFloatReals(nflt_tosend,
+                                                   recvbuf.h_view(rb_idx).cntcc);
         recvbuf.h_view(rb_idx).lid = newm - nmbs;
         recvbuf.h_view(rb_idx).use_coarse = false;
         if (rb_idx > 0) {
@@ -251,7 +257,9 @@ void MeshRefinement::InitRecvAMR(int nleaf) {
         recvbuf.h_view(rb_idx).cntfc = (iu-il+2)*(ju-jl+1)*(ku-kl+1) +
              (iu-il+1)*(ju-jl+2)*(ku-kl+1) + (iu-il+1)*(ju-jl+1)*(ku-kl+2);
         recvbuf.h_view(rb_idx).cnt = ncc_tosend*(recvbuf.h_view(rb_idx).cntcc) +
-                                     nfc_tosend*(recvbuf.h_view(rb_idx).cntfc);
+                                     nfc_tosend*(recvbuf.h_view(rb_idx).cntfc) +
+                                     AMRFloatReals(nflt_tosend,
+                                                   recvbuf.h_view(rb_idx).cntcc);
         recvbuf.h_view(rb_idx).lid = newm - nmbs;
         recvbuf.h_view(rb_idx).use_coarse = true;
         if (rb_idx > 0) {
@@ -408,9 +416,11 @@ void MeshRefinement::PackAndSendAMR(int nleaf) {
                    pmy_mesh->pmb_pack->pmhd->nscalars);
     nfc_tosend += 1;
   }
+  int nflt_tosend = 0;   // fp32 intensities, two per Real (AMRFloatReals)
   if (pmy_mesh->pmb_pack->prad != nullptr) {
-    ncc_tosend += (pmy_mesh->pmb_pack->prad->nspecies*pmy_mesh->pmb_pack->prad->nfreq*
-                   pmy_mesh->pmb_pack->prad->prgeo->nangles);
+    int nrad = pmy_mesh->pmb_pack->prad->nspecies*pmy_mesh->pmb_pack->prad->nfreq*
+               pmy_mesh->pmb_pack->prad->prgeo->nangles;
+    if (RAD_REAL_IS_FLOAT) {nflt_tosend += nrad;} else {ncc_tosend += nrad;}
   }
   if (pmy_mesh->pmb_pack->pradm1 != nullptr) {
     ncc_tosend += (pmy_mesh->pmb_pack->pradm1->nvarstot);
@@ -465,7 +475,9 @@ void MeshRefinement::PackAndSendAMR(int nleaf) {
           sendbuf.h_view(sb_idx).cntfc = (iu-il+2)*(ju-jl+1)*(ku-kl+1) +
                (iu-il+1)*(ju-jl+2)*(ku-kl+1) + (iu-il+1)*(ju-jl+1)*(ku-kl+2);
           sendbuf.h_view(sb_idx).cnt   = ncc_tosend*(sendbuf.h_view(sb_idx).cntcc) +
-                                         nfc_tosend*(sendbuf.h_view(sb_idx).cntfc);
+                                         nfc_tosend*(sendbuf.h_view(sb_idx).cntfc) +
+                                         AMRFloatReals(nflt_tosend,
+                                                       sendbuf.h_view(sb_idx).cntcc);
           sendbuf.h_view(sb_idx).lid   = oldm - ombs;
           sendbuf.h_view(sb_idx).use_coarse = false;
           if (sb_idx > 0) {
@@ -489,7 +501,9 @@ void MeshRefinement::PackAndSendAMR(int nleaf) {
           sendbuf.h_view(sb_idx).cntcc = nx1*nx2*nx3;
           sendbuf.h_view(sb_idx).cntfc = 3*nx1*nx2*nx3 + nx2*nx3 + nx1*nx3 + nx1*nx2;
           sendbuf.h_view(sb_idx).cnt = ncc_tosend*(sendbuf.h_view(sb_idx).cntcc) +
-                                       nfc_tosend*(sendbuf.h_view(sb_idx).cntfc);
+                                       nfc_tosend*(sendbuf.h_view(sb_idx).cntfc) +
+                                       AMRFloatReals(nflt_tosend,
+                                                     sendbuf.h_view(sb_idx).cntcc);
           sendbuf.h_view(sb_idx).lid = oldm - ombs;
           sendbuf.h_view(sb_idx).use_coarse = false;
           if (sb_idx > 0) {
@@ -515,7 +529,9 @@ void MeshRefinement::PackAndSendAMR(int nleaf) {
                                           + cnx1*cnx2;
           sendbuf.h_view(sb_idx).use_coarse = true;
           sendbuf.h_view(sb_idx).cnt = ncc_tosend*(sendbuf.h_view(sb_idx).cntcc) +
-                                       nfc_tosend*(sendbuf.h_view(sb_idx).cntfc);
+                                       nfc_tosend*(sendbuf.h_view(sb_idx).cntfc) +
+                                       AMRFloatReals(nflt_tosend,
+                                                     sendbuf.h_view(sb_idx).cntcc);
           sendbuf.h_view(sb_idx).lid = oldm - ombs;
           if (sb_idx > 0) {
             sendbuf.h_view(sb_idx).offset = sendbuf.h_view((sb_idx-1)).offset +
@@ -546,27 +562,28 @@ void MeshRefinement::PackAndSendAMR(int nleaf) {
   radiationm1::RadiationM1* pradm1 = pmy_mesh->pmb_pack->pradm1;
   z4c::Z4c* pz4c = pmy_mesh->pmb_pack->pz4c;
 
-  int ncc_sent = 0, nfc_sent = 0;
+  int ncc_sent = 0, nfc_sent = 0, nflt_sent = 0;
   if (phydro != nullptr) {
-    PackAMRBuffersCC(phydro->u0, phydro->coarse_u0, ncc_sent, nfc_sent);
+    PackAMRBuffersCC(phydro->u0, phydro->coarse_u0, ncc_sent, nfc_sent, nflt_sent);
     ncc_sent += phydro->nhydro + phydro->nscalars;
   }
   if (pmhd != nullptr) {
-    PackAMRBuffersCC(pmhd->u0, pmhd->coarse_u0, ncc_sent, nfc_sent);
+    PackAMRBuffersCC(pmhd->u0, pmhd->coarse_u0, ncc_sent, nfc_sent, nflt_sent);
     ncc_sent += pmhd->nmhd + pmhd->nscalars;
     PackAMRBuffersFC(pmhd->b0, pmhd->coarse_b0, ncc_sent, nfc_sent);
     nfc_sent += 1;
   }
   if (prad != nullptr) {
-    PackAMRBuffersCC(prad->i0, prad->coarse_i0, ncc_sent, nfc_sent);
-    ncc_sent += prad->nspecies*prad->nfreq*prad->prgeo->nangles;
+    PackAMRBuffersCC(prad->i0, prad->coarse_i0, ncc_sent, nfc_sent, nflt_sent);
+    int nrad = prad->nspecies*prad->nfreq*prad->prgeo->nangles;
+    if (RAD_REAL_IS_FLOAT) {nflt_sent += nrad;} else {ncc_sent += nrad;}
   }
   if (pradm1 != nullptr) {
-    PackAMRBuffersCC(pradm1->u0, pradm1->coarse_u0, ncc_sent, nfc_sent);
+    PackAMRBuffersCC(pradm1->u0, pradm1->coarse_u0, ncc_sent, nfc_sent, nflt_sent);
     ncc_sent += pradm1->nvarstot;
   }
   if (pz4c != nullptr) {
-    PackAMRBuffersCC(pz4c->u0, pz4c->coarse_u0, ncc_sent, nfc_sent);
+    PackAMRBuffersCC(pz4c->u0, pz4c->coarse_u0, ncc_sent, nfc_sent, nflt_sent);
     ncc_sent += pz4c->nz4c;
   }
 
@@ -658,7 +675,7 @@ void MeshRefinement::PackAndSendAMR(int nleaf) {
 
 template <typename T>
 void MeshRefinement::PackAMRBuffersCC(DvceArray5D<T> &a, DvceArray5D<T> &ca,
-                                      int ncc, int nfc) {
+                                      int ncc, int nfc, int nflt) {
 #if MPI_PARALLEL_ENABLED
   auto &sbuf = sendbuf;
   auto &sdata = send_data;
@@ -680,7 +697,10 @@ void MeshRefinement::PackAMRBuffersCC(DvceArray5D<T> &a, DvceArray5D<T> &ca,
     const int nji  = nj*ni;
     const int m  = sbuf.d_view(n).lid;
     const int offset = sbuf.d_view(n).offset +
-                       (ncc*sbuf.d_view(n).cntcc + nfc*sbuf.d_view(n).cntfc);
+                       (ncc*sbuf.d_view(n).cntcc + nfc*sbuf.d_view(n).cntfc) +
+                       AMRFloatReals(nflt, sbuf.d_view(n).cntcc);
+    // float data: the block starts at that Real, two floats per Real (AMRFloatReals)
+    constexpr std::size_t per = sizeof(Real)/sizeof(T);
 
     // Middle loop over k,j,i
     Kokkos::parallel_for(Kokkos::TeamThreadRange<>(tmember, nkji), [&](const int idx) {
@@ -691,10 +711,12 @@ void MeshRefinement::PackAMRBuffersCC(DvceArray5D<T> &a, DvceArray5D<T> &ca,
       j += jl;
       if (sbuf.d_view(n).use_coarse) {
         // if de-refinement, load data from coarse_a
-        sdata(offset + (i-il + ni*(j-jl + nj*(k-kl + nk*v)))) = ca(m,v,k,j,i);
+        BufElem<T>(sdata, offset*per + (i-il + ni*(j-jl + nj*(k-kl + nk*v)))) =
+            ca(m,v,k,j,i);
       } else {
         // if refinement or same level, load data from a
-        sdata(offset + (i-il + ni*(j-jl + nj*(k-kl + nk*v)))) = a(m,v,k,j,i);
+        BufElem<T>(sdata, offset*per + (i-il + ni*(j-jl + nj*(k-kl + nk*v)))) =
+            a(m,v,k,j,i);
       }
     });
   }); // end par_for_outer
@@ -841,28 +863,29 @@ void MeshRefinement::ClearRecvAndUnpackAMR() {
   radiationm1::RadiationM1* pradm1 = pmy_mesh->pmb_pack->pradm1;
   z4c::Z4c* pz4c = pmy_mesh->pmb_pack->pz4c;
 
-  int ncc_recv=0, nfc_recv=0;
+  int ncc_recv = 0, nfc_recv = 0, nflt_recv = 0;
 
   if (phydro != nullptr) {
-    UnpackAMRBuffersCC(phydro->u0, phydro->coarse_u0, ncc_recv, nfc_recv);
+    UnpackAMRBuffersCC(phydro->u0, phydro->coarse_u0, ncc_recv, nfc_recv, nflt_recv);
     ncc_recv += phydro->nhydro + phydro->nscalars;
   }
   if (pmhd != nullptr) {
-    UnpackAMRBuffersCC(pmhd->u0, pmhd->coarse_u0, ncc_recv, nfc_recv);
+    UnpackAMRBuffersCC(pmhd->u0, pmhd->coarse_u0, ncc_recv, nfc_recv, nflt_recv);
     ncc_recv += pmhd->nmhd + pmhd->nscalars;
     UnpackAMRBuffersFC(pmhd->b0, pmhd->coarse_b0, ncc_recv, nfc_recv);
     nfc_recv += 1;
   }
   if (prad != nullptr) {
-    UnpackAMRBuffersCC(prad->i0, prad->coarse_i0, ncc_recv, nfc_recv);
-    ncc_recv += prad->nspecies*prad->nfreq*prad->prgeo->nangles;
+    UnpackAMRBuffersCC(prad->i0, prad->coarse_i0, ncc_recv, nfc_recv, nflt_recv);
+    int nrad = prad->nspecies*prad->nfreq*prad->prgeo->nangles;
+    if (RAD_REAL_IS_FLOAT) {nflt_recv += nrad;} else {ncc_recv += nrad;}
   }
   if (pradm1 != nullptr) {
-    UnpackAMRBuffersCC(pradm1->u0, pradm1->coarse_u0, ncc_recv, nfc_recv);
+    UnpackAMRBuffersCC(pradm1->u0, pradm1->coarse_u0, ncc_recv, nfc_recv, nflt_recv);
     ncc_recv += pradm1->nvarstot;
   }
   if (pz4c != nullptr) {
-    UnpackAMRBuffersCC(pz4c->u0, pz4c->coarse_u0, ncc_recv, nfc_recv);
+    UnpackAMRBuffersCC(pz4c->u0, pz4c->coarse_u0, ncc_recv, nfc_recv, nflt_recv);
     ncc_recv += pz4c->nz4c;
   }
   // recv_data is a fixed-length buffer (allocated once in the MeshRefinement ctor and
@@ -883,7 +906,7 @@ void MeshRefinement::ClearRecvAndUnpackAMR() {
 
 template <typename T>
 void MeshRefinement::UnpackAMRBuffersCC(DvceArray5D<T> &a, DvceArray5D<T> &ca,
-                                        int ncc, int nfc) {
+                                        int ncc, int nfc, int nflt) {
 #if MPI_PARALLEL_ENABLED
   auto &rbuf = recvbuf;
   auto &rdata = recv_data;
@@ -905,7 +928,10 @@ void MeshRefinement::UnpackAMRBuffersCC(DvceArray5D<T> &a, DvceArray5D<T> &ca,
     const int nji  = nj*ni;
     const int m  = rbuf.d_view(n).lid;
     const int offset = rbuf.d_view(n).offset +
-                       (ncc*rbuf.d_view(n).cntcc + nfc*rbuf.d_view(n).cntfc);
+                       (ncc*rbuf.d_view(n).cntcc + nfc*rbuf.d_view(n).cntfc) +
+                       AMRFloatReals(nflt, rbuf.d_view(n).cntcc);
+    // float data: the block starts at that Real, two floats per Real (AMRFloatReals)
+    constexpr std::size_t per = sizeof(Real)/sizeof(T);
 
     // Middle loop over k,j,i
     Kokkos::parallel_for(Kokkos::TeamThreadRange<>(tmember, nkji), [&](const int idx) {
@@ -916,10 +942,12 @@ void MeshRefinement::UnpackAMRBuffersCC(DvceArray5D<T> &a, DvceArray5D<T> &ca,
       j += jl;
       if (rbuf.d_view(n).use_coarse) {
         // if refinement, load data into coarse_a
-        ca(m,v,k,j,i) = rdata(offset + (i-il + ni*(j-jl + nj*(k-kl + nk*v))));
+        ca(m,v,k,j,i) =
+            BufElem<T>(rdata, offset*per + (i-il + ni*(j-jl + nj*(k-kl + nk*v))));
       } else {
         // if de-refinement or same level, load data into a
-        a(m,v,k,j,i) = rdata(offset + (i-il + ni*(j-jl + nj*(k-kl + nk*v))));
+        a(m,v,k,j,i) =
+            BufElem<T>(rdata, offset*per + (i-il + ni*(j-jl + nj*(k-kl + nk*v))));
       }
     });
   }); // end par_for_outer
@@ -1067,14 +1095,14 @@ void MeshRefinement::ClearSendAMR() {
 
 //----------------------------------------------------------------------------------------
 // explicit instantiations of the CC templates: Real, and float for fp32 radiation storage
-// (the AMR buffers themselves stay Real; float values are promoted on pack)
-template void MeshRefinement::PackAMRBuffersCC<Real>(DvceArray5D<Real> &,
-                                                     DvceArray5D<Real> &, int, int);
-template void MeshRefinement::UnpackAMRBuffersCC<Real>(DvceArray5D<Real> &,
-                                                       DvceArray5D<Real> &, int, int);
+// (the AMR buffers stay Real-typed; float data is packed two per Real)
+template void MeshRefinement::PackAMRBuffersCC<Real>(
+    DvceArray5D<Real> &, DvceArray5D<Real> &, int, int, int);
+template void MeshRefinement::UnpackAMRBuffersCC<Real>(
+    DvceArray5D<Real> &, DvceArray5D<Real> &, int, int, int);
 #if RAD_REAL_IS_FLOAT
-template void MeshRefinement::PackAMRBuffersCC<float>(DvceArray5D<float> &,
-                                                      DvceArray5D<float> &, int, int);
-template void MeshRefinement::UnpackAMRBuffersCC<float>(DvceArray5D<float> &,
-                                                        DvceArray5D<float> &, int, int);
+template void MeshRefinement::PackAMRBuffersCC<float>(
+    DvceArray5D<float> &, DvceArray5D<float> &, int, int, int);
+template void MeshRefinement::UnpackAMRBuffersCC<float>(
+    DvceArray5D<float> &, DvceArray5D<float> &, int, int, int);
 #endif

@@ -223,8 +223,10 @@ void MeshBoundaryValues::BuildRankPackedVarMetadata(const int nvars) {
     recv_var_msgs_.push_back(msg);
   }
 
-  Kokkos::realloc(rank_sendbuf_vars_, std::max(1, send_total));
-  Kokkos::realloc(rank_recvbuf_vars_, std::max(1, recv_total));
+  // offsets and totals count elements of the communicated type, per_real to a Real
+  const int per_real = BufElemsPerReal(fp32_bufs);
+  Kokkos::realloc(rank_sendbuf_vars_, std::max(1, (send_total + per_real - 1)/per_real));
+  Kokkos::realloc(rank_recvbuf_vars_, std::max(1, (recv_total + per_real - 1)/per_real));
   Kokkos::realloc(rank_sendhdr_vars_, std::max(1, send_hdr_total));
   Kokkos::realloc(rank_recvhdr_vars_, std::max(1, recv_hdr_total));
 
@@ -345,8 +347,8 @@ void MeshBoundaryValues::InitializeBuffers(const int nvar) {
         int indx = NeighborIndex(n,0,0,fy,fz);
         InitSendIndices(sendbuf[indx],n, 0, 0, fy, fz);
         InitRecvIndices(recvbuf[indx],n, 0, 0, fy, fz);
-        sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
-        recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
+        sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
+        recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
       }
     }
   }
@@ -360,8 +362,8 @@ void MeshBoundaryValues::InitializeBuffers(const int nvar) {
           int indx = NeighborIndex(0,m,0,fx,fz);
           InitSendIndices(sendbuf[indx],0, m, 0, fx, fz);
           InitRecvIndices(recvbuf[indx],0, m, 0, fx, fz);
-          sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
-          recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
+          sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
+          recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
         }
       }
     }
@@ -373,8 +375,8 @@ void MeshBoundaryValues::InitializeBuffers(const int nvar) {
           int indx = NeighborIndex(n,m,0,fz,0);
           InitSendIndices(sendbuf[indx],n, m, 0, fz, 0);
           InitRecvIndices(recvbuf[indx],n, m, 0, fz, 0);
-          sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
-          recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
+          sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
+          recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
         }
       }
     }
@@ -389,8 +391,8 @@ void MeshBoundaryValues::InitializeBuffers(const int nvar) {
           int indx = NeighborIndex(0,0,l,fx,fy);
           InitSendIndices(sendbuf[indx],0, 0, l, fx, fy);
           InitRecvIndices(recvbuf[indx],0, 0, l, fx, fy);
-          sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
-          recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
+          sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
+          recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
         }
       }
     }
@@ -402,8 +404,8 @@ void MeshBoundaryValues::InitializeBuffers(const int nvar) {
           int indx = NeighborIndex(n,0,l,fy,0);
           InitSendIndices(sendbuf[indx],n, 0, l, fy, 0);
           InitRecvIndices(recvbuf[indx],n, 0, l, fy, 0);
-          sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
-          recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
+          sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
+          recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
         }
       }
     }
@@ -415,8 +417,8 @@ void MeshBoundaryValues::InitializeBuffers(const int nvar) {
           int indx = NeighborIndex(0,m,l,fx,0);
           InitSendIndices(sendbuf[indx],0, m, l, fx, 0);
           InitRecvIndices(recvbuf[indx],0, m, l, fx, 0);
-          sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
-          recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
+          sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
+          recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
         }
       }
     }
@@ -428,8 +430,8 @@ void MeshBoundaryValues::InitializeBuffers(const int nvar) {
           int indx = NeighborIndex(n,m,l,0,0);
           InitSendIndices(sendbuf[indx],n, m, l, 0, 0);
           InitRecvIndices(recvbuf[indx],n, m, l, 0, 0);
-          sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
-          recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_);
+          sendbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
+          recvbuf[indx].AllocateBuffers(nmb, nvar, is_z4c_, BufElemsPerReal(fp32_bufs));
         }
       }
     }

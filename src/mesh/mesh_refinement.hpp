@@ -37,6 +37,13 @@ struct AMRBufferData {
 // Forward declaration
 class RefinementCriteria;
 
+// Reals of AMR load-balance buffer taken by nflt float variables of cnt cells each.
+// The fp32 radiation intensities (RAD_REAL_IS_FLOAT) travel as floats, two per Real, in
+// one block after the Real variables that precede them; nflt = 0 otherwise.
+KOKKOS_INLINE_FUNCTION int AMRFloatReals(const int nflt, const int cnt) {
+  return (nflt*cnt + 1)/2;
+}
+
 //----------------------------------------------------------------------------------------
 //! \class MeshRefinement
 //! \brief data/functions associated with SMR/AMR
@@ -129,11 +136,13 @@ class MeshRefinement {
   void InitRecvAMR(int nleaf);
   void PackAndSendAMR(int nleaf);
   template <typename T>
-  void PackAMRBuffersCC(DvceArray5D<T> &a, DvceArray5D<T> &ca, int ncc, int nfc);
+  void PackAMRBuffersCC(DvceArray5D<T> &a, DvceArray5D<T> &ca, int ncc, int nfc,
+                        int nflt = 0);
   void PackAMRBuffersFC(DvceFaceFld4D<Real> &b, DvceFaceFld4D<Real> &cb, int ncc,int nfc);
   void ClearRecvAndUnpackAMR();
   template <typename T>
-  void UnpackAMRBuffersCC(DvceArray5D<T> &a, DvceArray5D<T> &ca, int ncc,int nfc);
+  void UnpackAMRBuffersCC(DvceArray5D<T> &a, DvceArray5D<T> &ca, int ncc, int nfc,
+                          int nflt = 0);
   void UnpackAMRBuffersFC(DvceFaceFld4D<Real> &b,DvceFaceFld4D<Real> &cb,int ncc,int nfc);
   void ClearSendAMR();
 #if MPI_PARALLEL_ENABLED

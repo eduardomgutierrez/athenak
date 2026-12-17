@@ -88,18 +88,21 @@ struct MeshBoundaryBuffer {
 #endif
 
   // function to allocate memory for buffers for variables and their fluxes
-  // Must only be called after BufferIndcs above are initialized
-  void AllocateBuffers(int nmb, int nvars, bool is_z4c) {
+  // Must only be called after BufferIndcs above are initialized.  per_real elements of
+  // the communicated type fit in one Real (2 for float data with Real = double), so a
+  // row needs only ceil(n/per_real) Reals; see BufElem.
+  void AllocateBuffers(int nmb, int nvars, bool is_z4c, int per_real = 1) {
+    auto ncols = [=](int n) { return (n + per_real - 1)/per_real; };
     // With Z4c, buffers may contain BOTH same and coarse data
     if (is_z4c) {
       int nmax = std::max(isame_z4c_ndat, std::max(icoar_ndat, ifine_ndat) );
-      Kokkos::realloc(vars, nmb, (nvars*nmax));
+      Kokkos::realloc(vars, nmb, ncols(nvars*nmax));
     } else {
       int nmax = std::max(isame_ndat, std::max(icoar_ndat, ifine_ndat) );
-      Kokkos::realloc(vars, nmb, (nvars*nmax));
+      Kokkos::realloc(vars, nmb, ncols(nvars*nmax));
     }
     int nmax = std::max(iflxs_ndat, iflxc_ndat);
-    Kokkos::realloc(flux, nmb, (nvars*nmax));
+    Kokkos::realloc(flux, nmb, ncols(nvars*nmax));
   }
 };
 
@@ -135,9 +138,11 @@ struct RankPackedVarMessage {
 // RAD_FP32_ENABLED)
 // packs them into the SAME buffers as floats: row m of a 2D buffer starts at element
 // m*stride(0) in Real units, i.e. at m*stride(0)*sizeof(Real)/sizeof(T) in T units, and a
-// row of ndat Reals holds up to that many T values, so no buffer needs resizing.  All
-// offsets and MPI counts keep their meaning (number of variables), only the element size
-// and MPI datatype change; for T = Real this is exactly the original indexing.
+// row of ndat Reals holds up to ndat*sizeof(Real)/sizeof(T) T values.  The buffers of
+// such an object are allocated with correspondingly fewer Reals (BufElemsPerReal), so
+// float data also halves the buffer memory.  All offsets and MPI counts keep their
+// meaning (number of variables), only the element size and MPI datatype change; for
+// T = Real this is exactly the original indexing.
 
 template <typename T>
 KOKKOS_FORCEINLINE_FUNCTION T &BufElem(const DvceArray2D<Real> &b, const int m,
@@ -151,7 +156,8 @@ KOKKOS_FORCEINLINE_FUNCTION T &BufElem(const DvceArray2D<Real> &b, const int m,
   }
 }
 template <typename T>
-KOKKOS_FORCEINLINE_FUNCTION T &BufElem(const DvceArray1D<Real> &b, const int i) {
+KOKKOS_FORCEINLINE_FUNCTION T &BufElem(const DvceArray1D<Real> &b,
+                                       const std::size_t i) {
   if constexpr (std::is_same<T, Real>::value) {
     return b(i);
   } else {
@@ -167,6 +173,10 @@ inline T *BufRowPtr(const DvceArray2D<Real> &b, const int m) {
 template <typename T>
 inline T *BufPtr(const DvceArray1D<Real> &b, const int i) {
   return reinterpret_cast<T*>(b.data()) + i;
+}
+// elements of the communicated type per Real of buffer storage
+inline int BufElemsPerReal(const bool fp32_bufs) {
+  return fp32_bufs ? static_cast<int>(sizeof(Real)/sizeof(float)) : 1;
 }
 // abort if an object's buffer mode does not match the element type it is asked to move
 template <typename T>

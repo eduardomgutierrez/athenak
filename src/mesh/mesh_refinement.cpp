@@ -112,9 +112,11 @@ MeshRefinement::MeshRefinement(Mesh *pm, ParameterInput *pin) :
                    pm->pmb_pack->pmhd->nscalars);
     nfc_tosend += 1;
   }
+  int nflt_tosend = 0;   // fp32 intensities, two per Real (AMRFloatReals)
   if (pm->pmb_pack->prad != nullptr) {
-    ncc_tosend += (pm->pmb_pack->prad->nspecies*pm->pmb_pack->prad->nfreq*
-                   pm->pmb_pack->prad->prgeo->nangles);
+    int nrad = pm->pmb_pack->prad->nspecies*pm->pmb_pack->prad->nfreq*
+               pm->pmb_pack->prad->prgeo->nangles;
+    if (RAD_REAL_IS_FLOAT) {nflt_tosend += nrad;} else {ncc_tosend += nrad;}
   }
   if (pm->pmb_pack->pradm1 != nullptr) {
     ncc_tosend += (pm->pmb_pack->pradm1->nvarstot);
@@ -135,8 +137,9 @@ MeshRefinement::MeshRefinement(Mesh *pm, ParameterInput *pin) :
   // that migrates more MBs than it holds (at the cost of a one-off reallocation).
   int nmb_buf = pin->GetOrAddInteger("mesh_refinement", "lb_buffer_nmb", nmb);
   nmb_buf = std::max(1, std::min(nmb_buf, nmb));
-  std::int64_t ndata = static_cast<std::int64_t>(nmb_buf)*(ncc_tosend + nfc_tosend)*
-                       static_cast<std::int64_t>(ncells);
+  std::int64_t ndata = static_cast<std::int64_t>(nmb_buf)*
+      ((ncc_tosend + nfc_tosend)*static_cast<std::int64_t>(ncells) +
+       AMRFloatReals(nflt_tosend, ncells));
   // Only adaptive refinement redistributes MeshBlocks; with static refinement these
   // would be two idle copies of every field (dominant for multi-group radiation).
   if (pm->adaptive) {
